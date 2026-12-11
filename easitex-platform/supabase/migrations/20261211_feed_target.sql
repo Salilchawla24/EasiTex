@@ -15,6 +15,7 @@ begin
 end $$;
 
 alter table public.external_news
+alter table public.external_news
   add column if not exists feed_target text not null default 'wire';
 
 do $$

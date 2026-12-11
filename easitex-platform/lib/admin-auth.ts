@@ -6,6 +6,23 @@ import { NextRequest, NextResponse } from 'next/server';
 export const ADMIN_ACCESS_COOKIE = 'easitex_admin_access';
 export const ADMIN_REFRESH_COOKIE = 'easitex_admin_refresh';
 
+const noStoreFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, cache: 'no-store' });
+
+export function createNoStoreSupabaseClient(
+  url: string,
+  key: string,
+  accessToken?: string,
+): SupabaseClient {
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: noStoreFetch,
+      ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
+    },
+  });
+}
+
 export function readSupabaseEnv() {
   const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
@@ -106,10 +123,7 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
   let userId: string | null = null;
 
   if (activeToken) {
-    const candidate = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${activeToken}` } },
-    });
+    const candidate = createNoStoreSupabaseClient(url, anonKey, activeToken);
     const {
       data: { user },
       error: authError,
@@ -122,9 +136,7 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
   }
 
   if (!userClient && refreshToken && !bearerToken) {
-    const refreshClient = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const refreshClient = createNoStoreSupabaseClient(url, anonKey);
     const { data: refreshed, error: refreshErr } = await refreshClient.auth.refreshSession({
       refresh_token: refreshToken,
     });
@@ -132,10 +144,7 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
       activeToken = refreshed.session.access_token;
       refreshedSession = refreshed.session;
       userId = refreshed.user.id;
-      userClient = createClient(url, anonKey, {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { headers: { Authorization: `Bearer ${activeToken}` } },
-      });
+      userClient = createNoStoreSupabaseClient(url, anonKey, activeToken);
     }
   }
 

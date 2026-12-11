@@ -60,7 +60,12 @@ export async function GET(req: NextRequest) {
         subscribers: subsRes.error ? [] : (subsRes.data ?? []),
         assessments: assessRes.error ? [] : (assessRes.data ?? []),
       },
-      { headers: corsHeaders },
+      {
+        headers: {
+          ...corsHeaders,
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        },
+      },
     );
     if (auth.refreshedSession) setAdminAuthCookies(res, auth.refreshedSession);
     return res;

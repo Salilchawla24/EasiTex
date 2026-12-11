@@ -1,9 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_REFRESH_COOKIE,
   clearAdminAuthCookies,
+  createNoStoreSupabaseClient,
   readSupabaseEnv,
   setAdminAuthCookies,
 } from '@/lib/admin-auth';
@@ -43,10 +43,7 @@ export async function GET(req: NextRequest) {
   let refreshedSession = null;
 
   if (activeToken) {
-    const sb = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${activeToken}` } },
-    });
+    const sb = createNoStoreSupabaseClient(url, anonKey, activeToken);
     const { data, error } = await sb.auth.getUser(activeToken);
     if (!error && data.user) {
       user = { id: data.user.id, email: data.user.email };
@@ -54,9 +51,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (!user && refreshToken) {
-    const sb = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const sb = createNoStoreSupabaseClient(url, anonKey);
     const { data, error } = await sb.auth.refreshSession({ refresh_token: refreshToken });
     if (!error && data.session && data.user) {
       activeToken = data.session.access_token;
@@ -74,10 +69,7 @@ export async function GET(req: NextRequest) {
     return res;
   }
 
-  const userClient = createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${activeToken}` } },
-  });
+  const userClient = createNoStoreSupabaseClient(url, anonKey, activeToken);
   const { data: adminRow } = await userClient
     .from('admins')
     .select('user_id')

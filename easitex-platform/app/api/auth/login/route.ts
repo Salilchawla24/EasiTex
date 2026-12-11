@@ -1,7 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   clearAdminAuthCookies,
+  createNoStoreSupabaseClient,
   readSupabaseEnv,
   setAdminAuthCookies,
 } from '@/lib/admin-auth';
@@ -63,9 +63,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const sb = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const sb = createNoStoreSupabaseClient(url, anonKey);
 
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error || !data.session || !data.user) {
@@ -75,10 +73,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const userClient = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${data.session.access_token}` } },
-    });
+    const userClient = createNoStoreSupabaseClient(url, anonKey, data.session.access_token);
 
     const { data: adminRow } = await userClient
       .from('admins')

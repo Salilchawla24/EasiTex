@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import LeadershipSection from '@/components/LeadershipSection';
+import WhatsAppContactSection from '@/components/WhatsAppContactSection';
 
 export const metadata: Metadata = {
   title: 'About EasiTex',
@@ -73,21 +74,9 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <LeadershipSection surface="ivory" borderClass="border-b border-rule" />
+      <LeadershipSection surface="ivory" borderClass="" />
 
-      <section className="bg-paper py-12 sm:py-16">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
-          <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
-            Direct Editorial &amp; Engineering Desk
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-bold text-ink sm:text-3xl">
-            hello@easitex.online
-          </h2>
-          <p className="mt-1 text-sm text-charcoal">
-            Reach out for editorial submissions, partner RSS syndication, or pilot inquiries.
-          </p>
-        </div>
-      </section>
+      <WhatsAppContactSection />
     </div>
   );
 }

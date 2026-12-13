@@ -4,7 +4,6 @@ import DualNewsStream from '@/components/DualNewsStream';
 import FaqAccordion from '@/components/FaqAccordion';
 import HomeHeroShowcase, { type HeroNewsSlide } from '@/components/HomeHeroShowcase';
 import LeadershipSection from '@/components/LeadershipSection';
-import WatchDemoButton from '@/components/WatchDemoButton';
 import WireImage from '@/components/WireImage';
 import { getOwnerFeedExternalItems, getPublishedArticles, getTextileWireNews } from '@/lib/articles';
 import { EASITEX_FAQS } from '@/lib/faq';
@@ -463,41 +462,6 @@ export default async function HomePage() {
 
       {/* 6. THE PEOPLE BEHIND EASITEX (#FFFFFF) */}
       <LeadershipSection surface="paper" />
-
-      {/* 7. CLOSING PILOT & COMPLIANCE CTA (#E8F3EA) */}
-      <section className="border-t border-rule bg-sagemist py-12 sm:py-16">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
-          <div className="flex flex-col justify-between gap-8 rounded-[28px] border border-rule bg-paper p-7 sm:p-10 lg:flex-row lg:items-center">
-            <div className="max-w-2xl">
-              <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
-                Exporter Pilot &amp; Readiness Desk
-              </p>
-              <h2 className="mt-2 font-serif text-2xl font-bold leading-tight tracking-editorial text-ink sm:text-3xl">
-                Ready to benchmark your mill batch or schedule a pilot?
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-charcoal sm:text-base">
-                Calculate your SKU’s 0–100 EU ESPR sustainability score in minutes, watch the handheld scanner workflow, or reach our team directly for mill &amp; exporter onboarding.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:shrink-0 lg:justify-end">
-              <Link
-                href="/sustainability-score"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-forest px-6 py-2.5 text-xs font-semibold tracking-micro uppercase text-white transition-colors hover:bg-ink"
-              >
-                Try Sustainability Score →
-              </Link>
-              <WatchDemoButton label="Watch Product Demo" variant="outline" />
-              <a
-                href="mailto:hello@easitex.online?subject=EasiTex%20Pilot%20%26%20Compliance%20Enquiry"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-rule bg-ivory px-6 py-2.5 text-xs font-semibold tracking-micro uppercase text-ink transition-colors hover:border-forest hover:text-forest"
-              >
-                Contact Pilot Desk ↗
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
     </>
   );
 }

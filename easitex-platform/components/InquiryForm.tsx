@@ -8,7 +8,7 @@ import { validateInquiry } from '@/lib/validation';
 
 const INITIAL: FormState = { ok: false, message: '' };
 const inputCls =
-  'min-h-[44px] w-full border border-rule bg-paper px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-forest focus:outline-none';
+  'min-h-[44px] w-full rounded-xl border border-rule bg-ivory/40 px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-forest focus:bg-paper focus:outline-none sm:text-sm';
 
 function SubmitButton({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -16,7 +16,7 @@ function SubmitButton({ label }: { label: string }) {
     <button
       type="submit"
       disabled={pending}
-      className="min-h-[44px] w-full bg-forest px-6 py-3 text-xs font-semibold tracking-micro uppercase text-white transition-colors hover:bg-ink disabled:opacity-60 sm:w-auto"
+      className="min-h-[44px] w-full rounded-full bg-forest px-6 py-2.5 text-xs font-semibold tracking-micro uppercase text-white transition-colors hover:bg-ink disabled:opacity-60 sm:w-auto"
     >
       {pending ? 'Submitting…' : label}
     </button>

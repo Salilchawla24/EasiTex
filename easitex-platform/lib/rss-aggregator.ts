@@ -21,15 +21,64 @@ const EXPLICIT_TEXTILE_PATTERNS: RegExp[] = [
   /\bweaving\b/i,
   /\bspinning\b/i,
   /\bdyeing\b/i,
+  /\bwet processing\b/i,
+  /\bdyehouses?\b/i,
   /\blooms?\b/i,
   /\bknitwear\b/i,
   /\bhandlooms?\b/i,
   /\bfibres?\b/i,
   /\bfibers?\b/i,
+  /\btiruppur\b/i,
+  /\bsurat\b/i,
+  /\bpanipat\b/i,
   /\bfashion supply chain\b/i,
   /\boeko-tex\b/i,
   /\bzdhc\b/i,
   /\bgots\b/i,
+];
+
+const COMPLIANCE_SUSTAINABILITY_PATTERNS: RegExp[] = [
+  /\bespr\b/i,
+  /digital product passport/i,
+  /\bdpp\b/i,
+  /\becodesign\b/i,
+  /traceabilit/i,
+  /supply chain/i,
+  /custody/i,
+  /\bzdhc\b/i,
+  /\bmrsl\b/i,
+  /\brsl\b/i,
+  /\boeko-tex\b/i,
+  /\bgots\b/i,
+  /\bgrs\b/i,
+  /\bbluesign\b/i,
+  /\breach\b/i,
+  /\bpfas\b/i,
+  /\bcsddd\b/i,
+  /\bcbam\b/i,
+  /\blca\b/i,
+  /\bscope\s*[123]\b/i,
+  /decarboni/i,
+  /\bcarbon\b/i,
+  /emissions?/i,
+  /net[- ]zero/i,
+  /sustainab/i,
+  /circular/i,
+  /recycl/i,
+  /organic cotton/i,
+  /wastewater/i,
+  /\bzld\b/i,
+  /zero liquid discharge/i,
+  /effluent/i,
+  /\betp\b/i,
+  /complian/i,
+  /\baudits?\b/i,
+  /certif/i,
+  /greenwashing/i,
+  /\besg\b/i,
+  /regulat/i,
+  /directive/i,
+  /renewable|solar/i,
 ];
 
 const NOISE_BLOCKLIST = [
@@ -55,6 +104,12 @@ const NOISE_BLOCKLIST = [
   'flour mill',
   'wind mill',
   'windmill',
+  'share price',
+  'stock rally',
+  'sneaker drop',
+  'luxury watch',
+  'celebrity style',
+  'flagship store',
 ];
 
 export interface AggregatedExternalNews {
@@ -199,7 +254,9 @@ export function isTextileRelevant(title: string, snippet = ''): boolean {
   if (NOISE_BLOCKLIST.some((noise) => combined.includes(noise))) {
     return false;
   }
-  return EXPLICIT_TEXTILE_PATTERNS.some((pattern) => pattern.test(combined));
+  const hasTextile = EXPLICIT_TEXTILE_PATTERNS.some((pattern) => pattern.test(combined));
+  if (!hasTextile) return false;
+  return COMPLIANCE_SUSTAINABILITY_PATTERNS.some((pattern) => pattern.test(combined));
 }
 
 function extractText(val: unknown): string {

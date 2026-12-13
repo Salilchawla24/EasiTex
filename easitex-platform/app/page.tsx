@@ -8,6 +8,7 @@ import WireImage from '@/components/WireImage';
 import { getOwnerFeedExternalItems, getPublishedArticles, getTextileWireNews } from '@/lib/articles';
 import { EASITEX_FAQS } from '@/lib/faq';
 import { formatDate, formatTimeAgo } from '@/lib/format';
+import { getActivePoll } from '@/lib/polls';
 import { safeHttpUrl } from '@/lib/safe-url';
 import { decodeHtmlEntities } from '@/lib/sanitize';
 import type { Article, ExternalNewsItem } from '@/lib/types';
@@ -109,17 +110,18 @@ function buildHeroNewsSlides(articles: Article[], wireItems: ExternalNewsItem[])
 }
 
 export default async function HomePage() {
-  const [articles, wireItems, ownerWireItems] = await Promise.all([
+  const [articles, wireItems, ownerWireItems, activePoll] = await Promise.all([
     getPublishedArticles(),
     getTextileWireNews(6),
     getOwnerFeedExternalItems(6),
+    getActivePoll(),
   ]);
   const heroNewsSlides = buildHeroNewsSlides(articles, [...ownerWireItems, ...wireItems]);
 
   return (
     <>
       {/* 1. ASYMMETRIC HERO SHOWCASE (#FAF9F5) */}
-      <HomeHeroShowcase slides={heroNewsSlides} />
+      <HomeHeroShowcase slides={heroNewsSlides} poll={activePoll.poll} pollIsLive={activePoll.isLive} />
 
       {/* 2. EDITORIAL SPREAD & LIVE TEXTILE INTELLIGENCE (#FAF9F5) */}
       <section className="border-b border-rule bg-ivory py-12 sm:py-16">

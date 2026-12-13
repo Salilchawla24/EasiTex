@@ -31,33 +31,36 @@ export const resetPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(254),
 });
 
-export const sustainabilityInputSchema = z.object({
-  skuName: z.string().trim().max(120).optional().default(''),
-  millName: z.string().trim().max(120).optional().default(''),
-  organicPct: z.coerce.number().finite().min(0).max(100).default(0),
-  recycledPct: z.coerce.number().finite().min(0).max(100).default(0),
-  virginPct: z.coerce.number().finite().min(0).max(100).default(100),
-  renewablePct: z.coerce.number().finite().min(0).max(100).default(0),
-  carbonIntensity: z.coerce.number().finite().min(0.5).max(30).default(6.5),
-  transportMode: z.enum(['sea_rail', 'regional_road', 'air']).default('sea_rail'),
-  waterLiters: z.coerce.number().finite().min(5).max(250).default(75),
-  zldStatus: z.enum(['full_zld', 'partial_etp', 'standard']).default('partial_etp'),
-  certs: z
-    .object({
-      zdhcLevel3: z.boolean().default(false),
-      oekotex100: z.boolean().default(false),
-      euReachPfasFree: z.boolean().default(false),
-      gotsBluesign: z.boolean().default(false),
-    })
-    .default({
-      zdhcLevel3: false,
-      oekotex100: false,
-      euReachPfasFree: false,
-      gotsBluesign: false,
-    }),
-  traceabilityTier: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(2),
-  socialAudit: z.boolean().default(false),
-});
+export const sustainabilityInputSchema = z
+  .object({
+    skuName: z.string().trim().max(120).optional().default(''),
+    millName: z.string().trim().max(120).optional().default(''),
+    organicPct: z.coerce.number().finite().min(0).max(100).default(0),
+    recycledPct: z.coerce.number().finite().min(0).max(100).default(0),
+    virginPct: z.coerce.number().finite().min(0).max(100).default(100),
+    renewablePct: z.coerce.number().finite().min(0).max(100).default(0),
+    carbonIntensity: z.coerce.number().finite().min(0.5).max(30).default(6.5),
+    transportMode: z.enum(['sea_rail', 'regional_road', 'air']).default('sea_rail'),
+    waterLiters: z.coerce.number().finite().min(5).max(250).default(75),
+    zldStatus: z.enum(['full_zld', 'partial_etp', 'standard']).default('partial_etp'),
+    certs: z
+      .object({
+        zdhcLevel3: z.boolean().default(false),
+        oekotex100: z.boolean().default(false),
+        euReachPfasFree: z.boolean().default(false),
+        gotsBluesign: z.boolean().default(false),
+      })
+      .strict()
+      .default({
+        zdhcLevel3: false,
+        oekotex100: false,
+        euReachPfasFree: false,
+        gotsBluesign: false,
+      }),
+    traceabilityTier: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(2),
+    socialAudit: z.boolean().default(false),
+  })
+  .strict();
 
 export const articleInputSchema = z.object({
   id: uuidSchema.nullable().optional(),
@@ -166,3 +169,58 @@ export const externalNewsPatchSchema = z
   .refine((v) => v.is_approved !== undefined || v.feed_target !== undefined, {
     message: 'Provide is_approved or feed_target to update.',
   });
+
+export const pollVoteSchema = z
+  .object({
+    pollId: z.string().trim().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Invalid poll ID.'),
+    optionNumber: z.number().int().min(1).max(4),
+    website: z.string().max(200).optional().default(''),
+  })
+  .strict();
+
+export const pollInputSchema = z
+  .object({
+    question: z
+      .string()
+      .trim()
+      .min(5, 'Poll question must be at least 5 characters.')
+      .max(300, 'Poll question cannot exceed 300 characters.'),
+    option_1: z.string().trim().min(1, 'Option 1 is required.').max(180),
+    option_2: z.string().trim().min(1, 'Option 2 is required.').max(180),
+    option_3: z.string().trim().min(1, 'Option 3 is required.').max(180),
+    option_4: z.string().trim().min(1, 'Option 4 is required.').max(180),
+  })
+  .strict();
+
+export const pollPatchSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('reset'),
+      id: uuidSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('toggle'),
+      id: uuidSchema,
+      is_active: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('update'),
+      id: uuidSchema,
+      question: pollInputSchema.shape.question,
+      option_1: pollInputSchema.shape.option_1,
+      option_2: pollInputSchema.shape.option_2,
+      option_3: pollInputSchema.shape.option_3,
+      option_4: pollInputSchema.shape.option_4,
+    })
+    .strict(),
+]);
+
+export const pollDeleteSchema = z
+  .object({
+    id: uuidSchema,
+  })
+  .strict();

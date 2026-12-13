@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const cfg = readWhatsAppCloudConfig();
   if (!cfg.verifyToken) {
     return NextResponse.json(
-      { ok: false, error: 'WHATSAPP_VERIFY_TOKEN is not configured.' },
+      { ok: false, error: 'Webhook verification is unavailable.' },
       { status: 503 },
     );
   }

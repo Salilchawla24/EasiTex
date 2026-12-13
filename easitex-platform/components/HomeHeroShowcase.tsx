@@ -2,7 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
+import PopularPoll from '@/components/PopularPoll';
 import WatchDemoButton from '@/components/WatchDemoButton';
+import { DEFAULT_FALLBACK_POLL } from '@/lib/polls';
+import type { PollRecord } from '@/lib/types';
 
 export interface HeroNewsSlide {
   id: string;
@@ -86,8 +89,12 @@ function SlideLink({
 
 export default function HomeHeroShowcase({
   slides = DEFAULT_HERO_NEWS,
+  poll = DEFAULT_FALLBACK_POLL,
+  pollIsLive = false,
 }: {
   slides?: HeroNewsSlide[];
+  poll?: PollRecord;
+  pollIsLive?: boolean;
 }) {
   const items = slides.length > 0 ? slides.slice(0, 3) : DEFAULT_HERO_NEWS;
   const [activeIndex, setActiveIndex] = useState(0);
@@ -109,9 +116,6 @@ export default function HomeHeroShowcase({
 
   const safeIndex = activeIndex % items.length;
   const current = items[safeIndex];
-  const secondaryItems = items
-    .map((item, idx) => ({ item, idx }))
-    .filter(({ idx }) => idx !== safeIndex);
 
   return (
     <section
@@ -176,59 +180,8 @@ export default function HomeHeroShowcase({
               </div>
             </div>
 
-            {/* Bottom-Left Compact News Queue (the other 2 of the 3 live news items) */}
-            {secondaryItems.length > 0 && (
-              <div className="space-y-2 border-t border-rule pt-4">
-                <p className="text-[10px] font-bold tracking-micro uppercase text-forest">
-                  More Top Dispatches
-                </p>
-                <div className="space-y-2">
-                  {secondaryItems.map(({ item, idx }) => (
-                    <div
-                      key={item.id}
-                      className="group flex items-center gap-3 rounded-xl border border-rule bg-paper px-3.5 py-2.5 transition-colors hover:border-forest/50"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setActiveIndex(idx)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className="truncate text-[10px] font-semibold tracking-micro uppercase text-muted">
-                          <span className="text-forest">{item.source}</span>
-                          {item.category ? ` · ${item.category}` : ''}
-                          {item.dateLabel ? ` • ${item.dateLabel}` : ''}
-                        </p>
-                        <h3 className="mt-0.5 line-clamp-2 font-serif text-[13px] font-bold leading-snug text-ink transition-colors group-hover:text-forest">
-                          {item.title}
-                        </h3>
-                      </button>
-
-                      <SlideLink
-                        href={item.href}
-                        isExternal={item.isExternal}
-                        ariaLabel={`Read ${item.title}`}
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-rule bg-ivory text-ink transition-colors hover:border-forest hover:bg-forest hover:text-white"
-                      >
-                        <svg
-                          width="11"
-                          height="11"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M7 17L17 7" />
-                          <path d="M7 7h10v10" />
-                        </svg>
-                      </SlideLink>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            {/* Bottom-Left Popular Poll */}
+            <PopularPoll initialPoll={poll} isLive={pollIsLive} compact />
           </div>
 
           {/* RIGHT COLUMN: Notched Editorial News Showcase Card (News is the Main Highlight) */}

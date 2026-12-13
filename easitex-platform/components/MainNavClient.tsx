@@ -18,6 +18,7 @@ const NAV_LINKS = [
   { href: '/solutions', label: 'Solutions' },
   { href: '/sustainability-score', label: 'Sustainability Scorer' },
   { href: '/knowledge-hub', label: 'Knowledge Hub' },
+  { href: '/polls', label: 'Polls' },
   { href: '/about', label: 'About' },
 ];
 

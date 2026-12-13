@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { readBoundedJson } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import {
   checkRateLimit,
@@ -18,14 +19,16 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const whatsappEnquirySchema = z.object({
-  name: z.string().trim().min(2, 'Enter your name (at least 2 characters).').max(120),
-  organization: z.string().trim().max(160).optional().default(''),
-  phone: z.string().trim().max(32).optional().default(''),
-  topicId: z.string().trim().max(60),
-  message: z.string().trim().min(5, 'Add a brief message (at least 5 characters).').max(1000),
-  website: z.string().max(200).optional().default(''),
-});
+const whatsappEnquirySchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter your name (at least 2 characters).').max(120),
+    organization: z.string().trim().max(160).optional().default(''),
+    phone: z.string().trim().max(32).optional().default(''),
+    topicId: z.string().trim().max(60),
+    message: z.string().trim().min(5, 'Add a brief message (at least 5 characters).').max(1000),
+    website: z.string().max(200).optional().default(''),
+  })
+  .strict();
 
 export async function OPTIONS(req: NextRequest) {
   return new NextResponse(null, {
@@ -40,15 +43,14 @@ export async function POST(req: NextRequest) {
   const limit = checkRateLimit(`whatsapp-enquiry:${ip}`, { limit: 10, windowMs: 60 * 1000 });
   if (!limit.allowed) return tooManyRequestsResponse(limit, corsHeaders);
 
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
+  const bodyRes = await readBoundedJson(req, 8192);
+  if (!bodyRes.ok) {
     return NextResponse.json(
-      { ok: false, error: 'Invalid request body.' },
-      { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders(limit) } },
+      { ok: false, error: bodyRes.error },
+      { status: bodyRes.status, headers: { ...corsHeaders, ...rateLimitHeaders(limit) } },
     );
   }
+  const raw = bodyRes.data;
 
   const parsed = whatsappEnquirySchema.safeParse(raw);
   if (!parsed.success) {

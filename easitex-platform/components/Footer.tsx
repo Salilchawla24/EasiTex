@@ -88,6 +88,11 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/polls" className="inline-flex min-h-[40px] items-center hover:text-forest">
+                  Reader Pulse Polls
+                </Link>
+              </li>
+              <li>
                 <Link href="/about" className="inline-flex min-h-[40px] items-center hover:text-forest">
                   About
                 </Link>
@@ -123,7 +128,15 @@ export default function Footer() {
           <p>
             © {new Date().getFullYear()} {SITE.name}. Global &amp; Indian Sustainable Textile Intelligence.
           </p>
-          <p className="tracking-micro uppercase">www.easitex.online</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/privacy" className="hover:text-forest hover:underline">
+              Privacy Policy
+            </Link>
+            <span className="text-rule" aria-hidden="true">
+              ·
+            </span>
+            <p className="tracking-micro uppercase">www.easitex.online</p>
+          </div>
         </div>
       </div>
     </footer>

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { jsonError } from '@/lib/api-error';
+import { jsonError, readBoundedJson } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import {
   checkRateLimit,
@@ -22,15 +22,14 @@ export async function POST(req: NextRequest) {
   const limit = checkRateLimit(`score:${ip}`, { limit: 20, windowMs: 60 * 1000 });
   if (!limit.allowed) return tooManyRequestsResponse(limit, corsHeaders);
 
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return jsonError('Invalid JSON payload.', 400, {
+  const bodyRes = await readBoundedJson(req, 16384);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, {
       ...corsHeaders,
       ...rateLimitHeaders(limit),
     });
   }
+  const raw = bodyRes.data;
 
   const parsed = sustainabilityInputSchema.safeParse(raw);
   if (!parsed.success) {

@@ -1,47 +1,143 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
 import ArchiveExplorer from '@/components/ArchiveExplorer';
-import ArticleCard from '@/components/ArticleCard';
-import CopyRssButton from '@/components/CopyRssButton';
-import ExternalNewsWire from '@/components/ExternalNewsWire';
-import LiveWireControls from '@/components/LiveWireControls';
-import { formatTimeAgo } from '@/lib/format';
+import { formatDate, formatTimeAgo } from '@/lib/format';
 import { safeHttpUrl } from '@/lib/safe-url';
 import { decodeHtmlEntities } from '@/lib/sanitize';
 import type { Article, ExternalNewsItem } from '@/lib/types';
 
-type SelectedFeed = 'wire' | 'owner';
+export type KnowledgeFeedTab = 'all' | 'briefs' | 'wire';
+
+const FEED_TABS: { id: KnowledgeFeedTab; label: string }[] = [
+  { id: 'all', label: 'All Dispatches' },
+  { id: 'briefs', label: 'EasiTex Briefs' },
+  { id: 'wire', label: 'Industry Wire' },
+];
+
+type UnifiedCard =
+  | {
+      key: string;
+      kind: 'article';
+      ts: number;
+      category: string;
+      timeLabel: string;
+      title: string;
+      summary?: string;
+      href: string;
+      external: false;
+      metaFooter: string;
+    }
+  | {
+      key: string;
+      kind: 'external';
+      ts: number;
+      category: string;
+      timeLabel: string;
+      title: string;
+      href: string;
+      external: true;
+      metaFooter: string;
+    };
 
 export default function KnowledgeHubWorkspace({
   articles,
   wireItems,
   ownerWireItems = [],
   initialQuery = '',
-  initialFeed = 'wire',
+  initialFeed = 'all',
 }: {
   articles: Article[];
   wireItems: ExternalNewsItem[];
   ownerWireItems?: ExternalNewsItem[];
   initialQuery?: string;
-  initialFeed?: SelectedFeed;
+  initialFeed?: KnowledgeFeedTab;
 }) {
-  const [selectedFeed, setSelectedFeed] = useState<SelectedFeed>(initialFeed);
+  const [selectedTab, setSelectedTab] = useState<KnowledgeFeedTab>(initialFeed);
 
-  function selectFeed(feed: SelectedFeed) {
-    setSelectedFeed(feed);
+  function selectTab(tab: KnowledgeFeedTab) {
+    setSelectedTab(tab);
     try {
       const url = new URL(window.location.href);
-      url.searchParams.set('feed', feed);
+      if (tab === 'all') {
+        url.searchParams.delete('feed');
+      } else {
+        url.searchParams.set('feed', tab === 'briefs' ? 'owner' : 'wire');
+      }
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     } catch {
       // Ignore history errors
     }
   }
 
+  const briefsList = useMemo<UnifiedCard[]>(() => {
+    const out: UnifiedCard[] = [];
+
+    for (const a of articles) {
+      const iso = a.published_at ?? a.created_at;
+      out.push({
+        key: `art-${a.id}`,
+        kind: 'article',
+        ts: new Date(iso).getTime() || 0,
+        category: a.category,
+        timeLabel: formatDate(a.published_at ?? a.created_at),
+        title: decodeHtmlEntities(a.title),
+        summary: a.summary ? decodeHtmlEntities(a.summary) : undefined,
+        href: `/knowledge-hub/${encodeURIComponent(a.slug)}`,
+        external: false,
+        metaFooter: `${a.author_name} · ${a.read_time_minutes} min read`,
+      });
+    }
+
+    for (const item of ownerWireItems) {
+      const href = safeHttpUrl(item.source_url);
+      if (!href) continue;
+      out.push({
+        key: `own-${item.id}`,
+        kind: 'external',
+        ts: new Date(item.published_at).getTime() || 0,
+        category: item.category,
+        timeLabel: formatTimeAgo(item.published_at),
+        title: decodeHtmlEntities(item.title),
+        href,
+        external: true,
+        metaFooter: decodeHtmlEntities(item.source_name),
+      });
+    }
+
+    return out.sort((a, b) => b.ts - a.ts);
+  }, [articles, ownerWireItems]);
+
+  const wireList = useMemo<UnifiedCard[]>(() => {
+    const out: UnifiedCard[] = [];
+    for (const item of wireItems) {
+      const href = safeHttpUrl(item.source_url);
+      if (!href) continue;
+      out.push({
+        key: `wire-${item.id}`,
+        kind: 'external',
+        ts: new Date(item.published_at).getTime() || 0,
+        category: item.category,
+        timeLabel: formatTimeAgo(item.published_at),
+        title: decodeHtmlEntities(item.title),
+        href,
+        external: true,
+        metaFooter: decodeHtmlEntities(item.source_name),
+      });
+    }
+    return out.sort((a, b) => b.ts - a.ts);
+  }, [wireItems]);
+
+  const visibleItems = useMemo<UnifiedCard[]>(() => {
+    if (selectedTab === 'briefs') return briefsList;
+    if (selectedTab === 'wire') return wireList;
+    return [...briefsList, ...wireList].sort((a, b) => b.ts - a.ts);
+  }, [selectedTab, briefsList, wireList]);
+
   return (
     <div>
-      {/* 1. TOP: Knowledge Hub Header + Full-Width Research & Compliance Briefings */}
+      {/* 1. TOP: Knowledge Hub Header + Searchable Research Archive */}
       <section className="border-b border-rule bg-ivory py-10 sm:py-14 lg:py-16">
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
           <div className="max-w-3xl">
@@ -72,186 +168,126 @@ export default function KnowledgeHubWorkspace({
         </div>
       </section>
 
-      {/* 2. BELOW: Side-by-Side Dual RSS Feed Cards + Inline Selected Feed Viewer */}
+      {/* 2. EDITORIAL DISPATCHES & INDUSTRY WIRE */}
       <section id="textile-wire" className="bg-ivory py-12 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
-          <div className="max-w-2xl">
-            <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
-              Dual RSS Intelligence Feeds
-            </p>
-            <h2 className="mt-1 font-serif text-3xl font-bold tracking-editorial text-ink sm:text-4xl">
-              Choose an RSS Feed to View Below
-            </h2>
-          </div>
-
-          {/* Two RSS Cards Side-by-Side */}
-          <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-2">
-            {/* 01 · External Aggregated Feed (Google News & Trade Platforms) */}
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-0">
             <div
-              className={`flex flex-col justify-between border p-6 transition-colors ${
-                selectedFeed === 'wire'
-                  ? 'border-2 border-forest bg-paper'
-                  : 'border-rule bg-paper/75 hover:border-ink/30'
-              }`}
+              role="tablist"
+              aria-label="Filter dispatches"
+              className="flex flex-wrap items-center gap-x-7 gap-y-2"
             >
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
-                    01 · Global Platform Aggregator
-                  </p>
-                  <span className="border border-rule bg-ivory px-2.5 py-0.5 text-[10px] font-semibold tracking-micro uppercase text-muted">
-                    {wireItems.length} Live Dispatches
-                  </span>
-                </div>
-                <h3 className="mt-2 font-serif text-2xl font-bold text-ink">
-                  Inbound Live Wire
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-charcoal">
-                  Automatically pulls and updates textile, EU DPP, ZDHC, and GOTS headlines from major platforms like Google News and global trade journals.
-                </p>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-rule pt-4">
-                <button
-                  type="button"
-                  aria-pressed={selectedFeed === 'wire'}
-                  onClick={() => selectFeed('wire')}
-                  className={`inline-flex min-h-[38px] items-center rounded-full px-4 py-1.5 text-xs font-semibold tracking-micro uppercase transition-colors ${
-                    selectedFeed === 'wire'
-                      ? 'bg-forest text-white'
-                      : 'border border-ink bg-ivory text-ink hover:border-forest hover:bg-forest hover:text-white'
-                  }`}
-                >
-                  {selectedFeed === 'wire' ? 'Viewing Live Wire' : 'View Live Wire'}
-                </button>
-                <CopyRssButton path="/rss-wire.xml" label="Copy URL" compact />
-              </div>
+              {FEED_TABS.map((tab) => {
+                const active = selectedTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => selectTab(tab.id)}
+                    className={`-mb-px min-h-[42px] border-b-2 pb-2.5 text-xs tracking-micro uppercase transition-colors ${
+                      active
+                        ? 'border-forest font-bold text-forest'
+                        : 'border-transparent font-medium text-charcoal/75 hover:text-ink'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* 02 · Owner-Updated Feed */}
-            <div
-              className={`flex flex-col justify-between border p-6 transition-colors ${
-                selectedFeed === 'owner'
-                  ? 'border-2 border-forest bg-paper'
-                  : 'border-rule bg-paper/75 hover:border-ink/30'
-              }`}
+            <a
+              href={selectedTab === 'wire' ? '/rss-wire.xml' : '/rss.xml'}
+              aria-label="Subscribe via RSS XML feed"
+              className="mb-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-micro uppercase text-muted transition-colors hover:text-forest"
             >
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
-                    02 · Owner-Published Feed
-                  </p>
-                  <span className="border border-rule bg-ivory px-2.5 py-0.5 text-[10px] font-semibold tracking-micro uppercase text-muted">
-                    {articles.length + ownerWireItems.length} Owner Dispatches
-                  </span>
-                </div>
-                <h3 className="mt-2 font-serif text-2xl font-bold text-ink">
-                  EasiTex Owner RSS
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-charcoal">
-                  Direct briefings, policy commentary, and sustainability updates written and updated by the EasiTex owner.
-                </p>
-              </div>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 11a9 9 0 0 1 9 9" />
+                <path d="M4 4a16 16 0 0 1 16 16" />
+                <circle cx="5" cy="19" r="1" />
+              </svg>
+              <span>RSS</span>
+            </a>
+          </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-rule pt-4">
-                <button
-                  type="button"
-                  aria-pressed={selectedFeed === 'owner'}
-                  onClick={() => selectFeed('owner')}
-                  className={`inline-flex min-h-[38px] items-center rounded-full px-4 py-1.5 text-xs font-semibold tracking-micro uppercase transition-colors ${
-                    selectedFeed === 'owner'
-                      ? 'bg-forest text-white'
-                      : 'border border-ink bg-ivory text-ink hover:border-forest hover:bg-forest hover:text-white'
-                  }`}
-                >
-                  {selectedFeed === 'owner' ? 'Viewing Owner Feed' : 'View Owner Feed'}
-                </button>
-                <CopyRssButton path="/rss.xml" label="Copy URL" compact />
-              </div>
+          {visibleItems.length === 0 ? (
+            <div className="mt-8 border border-rule bg-paper px-6 py-12 text-center text-sm text-muted">
+              {selectedTab === 'briefs'
+                ? 'No EasiTex briefs have been published yet.'
+                : 'No verified textile sustainability dispatches available right now.'}
             </div>
-          </div>
+          ) : (
+            <div className="mt-8 grid grid-cols-1 gap-x-8 gap-y-9 md:grid-cols-2 lg:grid-cols-3">
+              {visibleItems.map((item) => (
+                <article
+                  key={item.key}
+                  className="group flex h-full flex-col border-t border-rule pt-5"
+                >
+                  <p className="text-[10px] font-semibold tracking-micro uppercase text-muted">
+                    <span className="text-forest">{item.category}</span>
+                    {' · '}
+                    <time>{item.timeLabel}</time>
+                  </p>
 
-          {/* Inline Feed Output Directly Below the Cards */}
-          <div className="mt-12 border-t border-rule pt-10">
-            {selectedFeed === 'wire' ? (
-              <ExternalNewsWire items={wireItems} showWireLink={false} />
-            ) : (
-              <div>
-                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ink/20 pb-5">
-                  <div>
-                    <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
-                      Owner-Updated Feed
-                    </p>
-                    <h2 className="mt-2 font-serif text-3xl font-bold tracking-editorial text-ink sm:text-4xl">
-                      EasiTex Owner Editorial RSS Feed
-                    </h2>
-                  </div>
-                  <LiveWireControls
-                    showWireLink={false}
-                    label="OWNER FEED"
-                    refreshLabel="Refresh Feed"
-                  />
-                </div>
+                  <h3 className="mt-2.5 font-serif text-lg font-bold leading-snug tracking-editorial text-ink sm:text-xl">
+                    {item.external ? (
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="transition-colors hover:text-forest"
+                      >
+                        {item.title}
+                      </a>
+                    ) : (
+                      <Link href={item.href} className="transition-colors hover:text-forest">
+                        {item.title}
+                      </Link>
+                    )}
+                  </h3>
 
-                {articles.length === 0 && ownerWireItems.length === 0 ? (
-                  <div className="mt-8 border border-rule bg-paper px-6 py-10 text-center">
-                    <p className="font-serif text-xl font-semibold text-ink">
-                      No owner dispatches published yet.
+                  {item.kind === 'article' && item.summary && (
+                    <p className="mt-2.5 line-clamp-2 text-sm leading-relaxed text-charcoal">
+                      {item.summary}
                     </p>
-                    <p className="mt-2 text-sm text-muted">
-                      Articles published by the EasiTex owner—or RSS feeds routed to the Owner Feed in /admin—appear here automatically.
-                    </p>
+                  )}
+
+                  <div className="mt-auto flex items-center justify-between gap-3 pt-4 text-xs">
+                    <span className="truncate text-muted">{item.metaFooter}</span>
+                    {item.external ? (
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 text-[11px] font-bold tracking-micro uppercase text-forest hover:underline"
+                      >
+                        Read ↗
+                      </a>
+                    ) : (
+                      <Link
+                        href={item.href}
+                        className="shrink-0 text-[11px] font-bold tracking-micro uppercase text-forest hover:underline"
+                      >
+                        Read →
+                      </Link>
+                    )}
                   </div>
-                ) : (
-                  <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {articles.map((article) => (
-                      <ArticleCard key={article.id} article={article} />
-                    ))}
-                    {ownerWireItems.map((item) => {
-                      const href = safeHttpUrl(item.source_url);
-                      if (!href) return null;
-                      const cleanTitle = decodeHtmlEntities(item.title);
-                      const cleanSource = decodeHtmlEntities(item.source_name);
-                      return (
-                        <article
-                          key={`owner-wire-${item.id}`}
-                          className="group flex h-full flex-col border border-rule border-l-2 border-l-forest bg-paper p-6 transition-colors hover:border-forest"
-                        >
-                          <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold tracking-micro uppercase">
-                            <span className="border border-forest/30 bg-sagemist px-2.5 py-0.5 text-forest">
-                              OWNER FEED · {cleanSource}
-                            </span>
-                            <span className="text-muted">
-                              {item.category} ·{' '}
-                              <time dateTime={item.published_at}>{formatTimeAgo(item.published_at)}</time>
-                            </span>
-                          </div>
-                          <h3 className="mt-3 font-serif text-xl font-bold leading-snug tracking-editorial text-ink">
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="transition-colors group-hover:text-forest"
-                            >
-                              {cleanTitle}
-                            </a>
-                          </h3>
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-auto inline-flex min-h-[36px] items-center pt-4 text-[11px] font-bold tracking-micro uppercase text-forest hover:underline"
-                          >
-                            Read on Source ↗
-                          </a>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>

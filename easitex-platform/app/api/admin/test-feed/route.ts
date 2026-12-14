@@ -4,7 +4,7 @@ import {
   requireAdminRequest,
   setAdminAuthCookies,
 } from '@/lib/admin-auth';
-import { jsonError, safeErrorMessage } from '@/lib/api-error';
+import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import { checkRateLimit, getClientIp, tooManyRequestsResponse } from '@/lib/rate-limit';
 import { fetchSingleFeed } from '@/lib/rss-aggregator';
@@ -21,12 +21,11 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdminRequest(req);
   if (!auth.ok) return auth.response;
 
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return jsonError('Invalid JSON request body.', 400, corsHeaders);
+  const bodyRes = await readBoundedJson(req, 8192);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, corsHeaders);
   }
+  const raw = bodyRes.data;
 
   const parsed = testFeedSchema.safeParse(raw);
   if (!parsed.success) {

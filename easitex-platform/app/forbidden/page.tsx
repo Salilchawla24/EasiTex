@@ -1,10 +1,4 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
-
-export const metadata: Metadata = {
-  title: 'Access Denied',
-  robots: { index: false, follow: false },
-};
 
 export default function ForbiddenPage() {
   return (
@@ -15,10 +9,10 @@ export default function ForbiddenPage() {
             403 · Access Restricted
           </p>
           <h1 className="mt-3 font-serif text-3xl font-bold tracking-editorial text-ink sm:text-4xl">
-            You do not have permission to view this resource
+            You do not have permission to view this page
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-charcoal">
-            If you believe you should have access, sign in with an authorized EasiTex account or return to the main site.
+            This area is restricted to authorized EasiTex administrators. If you believe this is an error, sign in with an authorized account or return to the homepage.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
@@ -26,6 +20,12 @@ export default function ForbiddenPage() {
               className="inline-flex min-h-[44px] items-center rounded-full bg-forest px-6 py-2.5 text-xs font-semibold tracking-micro uppercase text-white transition-colors hover:bg-ink"
             >
               Return Home →
+            </Link>
+            <Link
+              href="/admin/login"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-rule bg-ivory px-6 py-2.5 text-xs font-semibold tracking-micro uppercase text-ink transition-colors hover:border-forest hover:bg-sagemist"
+            >
+              Admin Sign In
             </Link>
           </div>
         </div>

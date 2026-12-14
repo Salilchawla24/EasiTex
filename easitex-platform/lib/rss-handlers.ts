@@ -12,6 +12,13 @@ const BASE_FEED_HEADERS: Record<string, string> = {
   Vary: 'Accept, Origin, Sec-Fetch-Dest, Sec-Fetch-Mode',
 };
 
+const HTML_FEED_SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
 export function createRssOptionsResponse(req: Request) {
   return createCorsPreflightResponse(req, 'GET, HEAD, OPTIONS', false);
 }
@@ -90,6 +97,7 @@ export async function createOutboundRssResponse(
     return new Response(html, {
       headers: {
         ...BASE_FEED_HEADERS,
+        ...HTML_FEED_SECURITY_HEADERS,
         'Content-Type': 'text/html; charset=utf-8',
       },
     });
@@ -127,6 +135,7 @@ export async function createWireRssResponse(req?: Request) {
     return new Response(html, {
       headers: {
         ...BASE_FEED_HEADERS,
+        ...HTML_FEED_SECURITY_HEADERS,
         'Content-Type': 'text/html; charset=utf-8',
       },
     });

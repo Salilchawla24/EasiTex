@@ -62,15 +62,13 @@ export function safeErrorMessage(err: unknown, fallback: string): string {
     console.error(`[API Error] ${fallback}:`, raw || err);
   }
 
-  if (process.env.NODE_ENV === 'production') {
-    return fallback;
+  if (process.env.DEBUG_API_ERRORS === 'true' && process.env.NODE_ENV !== 'production') {
+    if (raw && raw.length <= 180 && !INTERNAL_PATTERNS.some((re) => re.test(raw))) {
+      return raw.split('\n')[0]?.trim() || fallback;
+    }
   }
 
-  if (!raw || raw.length > 180 || INTERNAL_PATTERNS.some((re) => re.test(raw))) {
-    return fallback;
-  }
-
-  return raw.split('\n')[0]?.trim() || fallback;
+  return fallback;
 }
 
 export function jsonError(

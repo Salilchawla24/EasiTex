@@ -5,7 +5,7 @@ import {
   requireAdminRequest,
   setAdminAuthCookies,
 } from '@/lib/admin-auth';
-import { jsonError, safeErrorMessage } from '@/lib/api-error';
+import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import { TEXTILE_FEEDS } from '@/lib/default-feeds';
 import { checkRateLimit, getClientIp, tooManyRequestsResponse } from '@/lib/rate-limit';
@@ -22,12 +22,11 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdminRequest(req);
   if (!auth.ok) return auth.response;
 
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return jsonError('Invalid JSON request body.', 400, corsHeaders);
+  const bodyRes = await readBoundedJson(req, 8192);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, corsHeaders);
   }
+  const raw = bodyRes.data;
 
   if (
     typeof raw === 'object' &&
@@ -109,7 +108,7 @@ export async function POST(req: NextRequest) {
     if (error && error.message?.includes('feed_target')) {
       if (data.feed_target === 'owner') {
         return jsonError(
-          'Run supabase/migrations/20261211_feed_target.sql in Supabase SQL Editor to enable Owner Feed routing.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Owner Feed routing.',
           400,
           corsHeaders,
         );
@@ -146,12 +145,11 @@ export async function PATCH(req: NextRequest) {
   const auth = await requireAdminRequest(req);
   if (!auth.ok) return auth.response;
 
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return jsonError('Invalid JSON request body.', 400, corsHeaders);
+  const bodyRes = await readBoundedJson(req, 8192);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, corsHeaders);
   }
+  const raw = bodyRes.data;
 
   const parsed = rssFeedPatchSchema.safeParse(raw);
   if (!parsed.success) {
@@ -175,7 +173,7 @@ export async function PATCH(req: NextRequest) {
     if (error) {
       if (error.message?.includes('feed_target')) {
         return jsonError(
-          'Run supabase/migrations/20261211_feed_target.sql in Supabase SQL Editor to enable Owner Feed routing.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Owner Feed routing.',
           400,
           corsHeaders,
         );

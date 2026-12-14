@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { formatDate } from '@/lib/format';
 import type { PollRecord } from '@/lib/types';
@@ -162,6 +163,7 @@ export default function AdminPollPanel({
   onNotice: (n: { ok: boolean; text: string } | null) => void;
   onReload: () => Promise<void>;
 }) {
+  const router = useRouter();
   const editorRef = useRef<HTMLFormElement | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<PollDraft>(EMPTY_POLL);
@@ -332,6 +334,7 @@ export default function AdminPollPanel({
         if (editingId === poll.id) cancelEdit();
         onNotice({ ok: true, text: 'Poll permanently deleted.' });
         await onReload();
+        router.refresh();
       }
     } catch {
       onNotice({ ok: false, text: 'Request failed deleting poll.' });

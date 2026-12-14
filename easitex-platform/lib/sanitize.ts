@@ -72,10 +72,11 @@ function escapeAttr(val: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function safeHref(raw: string): string | null {
-  const trimmed = decodeHtmlEntities(raw).trim();
+export function safeHref(raw: string): string | null {
+  const trimmed = decodeHtmlEntities(raw).replace(/[\u0000-\u001f\u007f]+/g, '').trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith('#') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
+  if (trimmed.startsWith('#')) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
     return trimmed;
   }
   try {
@@ -132,7 +133,7 @@ function inlineMarkdown(text: string): string {
 }
 
 /** Converts lightweight Markdown to HTML when content is authored without HTML tags. */
-function markdownToHtml(md: string): string {
+export function markdownToHtml(md: string): string {
   const blocks = md.replace(/\r\n/g, '\n').split(/\n{2,}/);
   return blocks
     .map((raw) => {

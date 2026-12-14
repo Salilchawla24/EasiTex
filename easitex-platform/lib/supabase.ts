@@ -2,19 +2,27 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 let browserClient: SupabaseClient | null = null;
 
-function readEnv() {
+function readSupabaseUrl(): string | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!url || !key || url.includes('YOUR-PROJECT') || key.includes('YOUR-ANON-KEY')) {
+  if (!url || url.includes('YOUR-PROJECT')) {
     return null;
   }
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    return { url: parsed.origin, key };
+    return parsed.origin;
   } catch {
     return null;
   }
+}
+
+function readEnv() {
+  const url = readSupabaseUrl();
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !key || key.includes('YOUR-ANON-KEY')) {
+    return null;
+  }
+  return { url, key };
 }
 
 /** Anon-key client for server components, route handlers, and server actions. RLS enforces read/write rules. */
@@ -41,10 +49,10 @@ export function getServerClient(): SupabaseClient | null {
 export function getAdminServiceClient(): SupabaseClient | null {
   if (typeof window !== 'undefined') return null;
   try {
-    const env = readEnv();
+    const url = readSupabaseUrl();
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-    if (!env || !serviceKey) return null;
-    return createClient(env.url, serviceKey, {
+    if (!url || !serviceKey) return null;
+    return createClient(url, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
         fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),

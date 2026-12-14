@@ -4,7 +4,8 @@ import { requireAdminRequest, setAdminAuthCookies } from '@/lib/admin-auth';
 import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import { checkRateLimit, getClientIp, tooManyRequestsResponse } from '@/lib/rate-limit';
-import { pollDeleteSchema, pollInputSchema, pollPatchSchema, uuidSchema } from '@/lib/schemas';
+import { pollDeleteSchema, pollInputSchema, pollPatchSchema } from '@/lib/schemas';
+import { getAdminServiceClient } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const sb = auth.userClient;
+    const sb = getAdminServiceClient() ?? auth.userClient;
 
     const { error: deactivateErr } = await sb
       .from('polls')
@@ -96,7 +97,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const sb = auth.userClient;
+    const sb = getAdminServiceClient() ?? auth.userClient;
     const data = parsed.data;
 
     if (data.action === 'toggle' && data.is_active) {
@@ -154,7 +155,7 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-/** Permanently deletes a poll (cascading cleanly to `poll_votes`). */
+/** Permanently deletes a poll (removing child `poll_votes` first and verifying deletion). */
 export async function DELETE(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req, 'POST, PATCH, DELETE, OPTIONS', true);
   const ip = getClientIp(req);
@@ -169,11 +170,11 @@ export async function DELETE(req: NextRequest) {
 
   let targetId: string | null = null;
   if (queryId) {
-    const parsedId = uuidSchema.safeParse(queryId);
-    if (!parsedId.success) {
+    const parsedQuery = pollDeleteSchema.safeParse({ id: queryId });
+    if (!parsedQuery.success) {
       return jsonError('Invalid poll ID.', 400, corsHeaders);
     }
-    targetId = parsedId.data;
+    targetId = parsedQuery.data.id;
   } else {
     const bodyRes = await readBoundedJson(req, 2048);
     if (!bodyRes.ok) {
@@ -187,9 +188,33 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const { error } = await auth.userClient.from('polls').delete().eq('id', targetId);
+    const sb = getAdminServiceClient() ?? auth.userClient;
+
+    // Delete child vote records first, then the poll row and confirm deletion.
+    const { error: votesErr } = await sb.from('poll_votes').delete().eq('poll_id', targetId);
+    if (votesErr && votesErr.code !== '42P01') {
+      return jsonError(
+        safeErrorMessage(votesErr, 'Could not remove poll vote records.'),
+        500,
+        corsHeaders,
+      );
+    }
+
+    const { data: deletedRows, error } = await sb
+      .from('polls')
+      .delete()
+      .eq('id', targetId)
+      .select('id');
+
     if (error) {
       return jsonError(safeErrorMessage(error, 'Could not delete poll.'), 500, corsHeaders);
+    }
+    if (!deletedRows || deletedRows.length === 0) {
+      return jsonError(
+        'Poll could not be deleted (not found or missing delete permission).',
+        403,
+        corsHeaders,
+      );
     }
 
     revalidatePath('/');

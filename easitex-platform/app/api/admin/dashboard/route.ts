@@ -55,6 +55,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    for (const [name, queryRes] of [
+      ['external_news', wireRes],
+      ['rss_feeds', feedsRes],
+      ['subscribers', subsRes],
+      ['sustainability_assessments', assessRes],
+      ['polls', pollRes],
+    ] as const) {
+      if (queryRes.error) {
+        console.error(`[Admin Dashboard] ${name} query error:`, queryRes.error.message);
+      }
+    }
+
     const pollList = pollRes.error ? [] : (pollRes.data ?? []);
     const activePoll = pollList.find((p) => (p as { is_active?: boolean }).is_active) ?? null;
 

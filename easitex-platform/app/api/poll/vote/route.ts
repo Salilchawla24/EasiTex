@@ -49,15 +49,24 @@ function setVoteCookie(res: NextResponse, pollId: string, optionNumber: number) 
   });
 }
 
-function computeVoterHash(pollId: string, ip: string, userAgent: string): string {
-  const salt =
-    process.env.POLL_HASH_SALT?.trim() ||
-    process.env.CRON_SECRET?.trim() ||
-    'easitex-poll-salt-v1';
-  return crypto
-    .createHmac('sha256', salt)
-    .update(`${pollId}:${ip}:${userAgent.slice(0, 256)}`)
-    .digest('hex');
+function computeVoterHash(pollId: string, ip: string): string | null {
+  const explicitSalt =
+    process.env.POLL_HASH_SALT?.trim() || process.env.CRON_SECRET?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  let salt = explicitSalt;
+  if (!salt && serviceKey) {
+    salt = crypto
+      .createHmac('sha256', serviceKey)
+      .update('easitex-poll-salt-v1')
+      .digest('hex');
+  }
+  if (!salt) {
+    if (process.env.NODE_ENV === 'production') return null;
+    salt = 'dev-only-poll-salt';
+  }
+
+  return crypto.createHmac('sha256', salt).update(`${pollId}:${ip}`).digest('hex');
 }
 
 async function fetchCurrentPoll(
@@ -123,8 +132,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const userAgent = req.headers.get('user-agent') ?? 'unknown';
-  const voterHash = computeVoterHash(pollId, ip, userAgent);
+  const voterHash = computeVoterHash(pollId, ip);
+  if (!voterHash) {
+    return jsonError('Voting service is not securely configured.', 503, {
+      ...corsHeaders,
+      ...rlHeaders,
+    });
+  }
   const cookieKey = voteCookieName(pollId);
   const existingCookieVal = req.cookies.get(cookieKey)?.value?.trim();
   const parsedCookieOption =

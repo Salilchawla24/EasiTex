@@ -51,16 +51,23 @@ function pruneExpired(now: number) {
 }
 
 export function extractIpFromHeaders(headersList: { get(name: string): string | null }): string {
-  const xff = headersList.get('x-forwarded-for');
-  if (xff) {
-    const first = xff.split(',')[0]?.trim();
-    if (first && /^[a-fA-F0-9:.]{3,45}$/.test(first)) {
-      return first;
+  // Prefer single-value platform-managed edge headers before X-Forwarded-For.
+  for (const headerName of ['x-vercel-forwarded-for', 'cf-connecting-ip', 'x-real-ip']) {
+    const val = headersList.get(headerName)?.split(',')[0]?.trim();
+    if (val && /^[a-fA-F0-9:.]{3,45}$/.test(val)) {
+      return val;
     }
   }
-  const realIp = headersList.get('x-real-ip')?.trim();
-  if (realIp && /^[a-fA-F0-9:.]{3,45}$/.test(realIp)) {
-    return realIp;
+  const xff = headersList.get('x-forwarded-for');
+  if (xff) {
+    const parts = xff
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost && /^[a-fA-F0-9:.]{3,45}$/.test(rightmost)) {
+      return rightmost;
+    }
   }
   return 'unknown';
 }

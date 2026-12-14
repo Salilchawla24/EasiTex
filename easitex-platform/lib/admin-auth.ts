@@ -173,7 +173,7 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
   return { ok: true, userClient, userId, refreshedSession };
 }
 
-function isPrivateIpAddress(ip: string): boolean {
+export function isPrivateIpAddress(ip: string): boolean {
   const normalized = ip.toLowerCase().replace(/^::ffff:/, '');
   if (net.isIPv4(normalized)) {
     const parts = normalized.split('.').map(Number);

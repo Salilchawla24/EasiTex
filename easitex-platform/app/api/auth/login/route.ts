@@ -5,7 +5,7 @@ import {
   readSupabaseEnv,
   setAdminAuthCookies,
 } from '@/lib/admin-auth';
-import { jsonError, safeErrorMessage } from '@/lib/api-error';
+import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import {
   checkRateLimit,
@@ -29,15 +29,14 @@ export async function POST(req: NextRequest) {
     return tooManyRequestsResponse(ipLimit, corsHeaders);
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return jsonError('Invalid JSON request body.', 400, {
+  const bodyRes = await readBoundedJson(req, 4096);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, {
       ...corsHeaders,
       ...rateLimitHeaders(ipLimit),
     });
   }
+  const body = bodyRes.data;
 
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
@@ -49,6 +48,14 @@ export async function POST(req: NextRequest) {
   }
 
   const { email, password } = parsed.data;
+  const acctLimit = checkRateLimit(`auth-login-acct:${email}`, {
+    limit: 8,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!acctLimit.allowed) {
+    return tooManyRequestsResponse(acctLimit, corsHeaders);
+  }
+
   const emailLimit = checkRateLimit(`auth-login-acct:${ip}:${email}`, {
     limit: 5,
     windowMs: 15 * 60 * 1000,

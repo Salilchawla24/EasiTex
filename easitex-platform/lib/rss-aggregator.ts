@@ -1,11 +1,14 @@
+import { lookup as dnsLookup } from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { XMLParser } from 'fast-xml-parser';
 import { unstable_cache } from 'next/cache';
-import { assertSafePublicDestination } from './admin-auth';
+import { assertSafePublicDestination, isPrivateIpAddress } from './admin-auth';
 import { TEXTILE_FEEDS, type FeedSource } from './default-feeds';
 import { safeHttpUrl } from './safe-url';
 import { sanitizeText } from './sanitize';
-import { getCacheableServerClient } from './supabase';
+import { getAdminServiceClient, getCacheableServerClient } from './supabase';
 import type { FeedTarget, RssFeedRecord, WireCategory } from './types';
 
 export { TEXTILE_FEEDS, type FeedSource };
@@ -144,7 +147,7 @@ export interface AggregationReport {
 
 async function fetchActiveFeedSourcesUncached(client?: SupabaseClient | null): Promise<FeedSource[]> {
   try {
-    const sb = client ?? getCacheableServerClient();
+    const sb = client ?? getAdminServiceClient() ?? getCacheableServerClient();
     if (!sb) return TEXTILE_FEEDS;
     let { data, error } = await sb
       .from('rss_feeds')
@@ -313,6 +316,118 @@ function extractMediaImage(item: Record<string, unknown>): string | undefined {
 const MAX_FEED_BYTES = 2 * 1024 * 1024; // 2 MB cap per RSS feed fetch
 const MAX_REDIRECT_HOPS = 3;
 
+const ssrfSafeLookup: http.RequestOptions['lookup'] = (hostname, options, callback) => {
+  const opts = typeof options === 'object' && options !== null ? options : {};
+  dnsLookup(hostname, { ...opts, all: true }, (err, addresses) => {
+    if (err) {
+      callback(err, '', 4);
+      return;
+    }
+    const list = Array.isArray(addresses) ? addresses : [];
+    const safe = list.filter((entry) => !isPrivateIpAddress(entry.address));
+    if (safe.length === 0) {
+      callback(new Error('Blocked private DNS resolution'), '', 4);
+      return;
+    }
+    if (opts.all) {
+      (callback as unknown as (e: NodeJS.ErrnoException | null, addrs: typeof safe) => void)(null, safe);
+      return;
+    }
+    callback(null, safe[0].address, safe[0].family);
+  });
+};
+
+function requestPinnedPublicUrl(
+  targetUrl: string,
+  signal: AbortSignal,
+): Promise<{ status: number; location?: string; contentLength: number; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new Error('Request aborted'));
+      return;
+    }
+
+    const parsed = new URL(targetUrl);
+    const transport = parsed.protocol === 'https:' ? https : http;
+    let settled = false;
+
+    const finishError = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      reject(err instanceof Error ? err : new Error(String(err)));
+    };
+
+    const req = transport.request(
+      parsed,
+      {
+        method: 'GET',
+        lookup: ssrfSafeLookup,
+        headers: {
+          'User-Agent': 'EasiTex-Intelligence-Bot/1.0 (+https://www.easitex.online)',
+          Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const locationHeader = res.headers.location;
+        const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
+        const contentLength = Number(res.headers['content-length'] ?? '0');
+
+        if (status >= 300 && status < 400) {
+          res.resume();
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener('abort', onAbort);
+          resolve({ status, location, contentLength: 0, body: Buffer.alloc(0) });
+          return;
+        }
+
+        if (Number.isFinite(contentLength) && contentLength > MAX_FEED_BYTES) {
+          res.destroy();
+          finishError(new Error('Feed response exceeded size limit'));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+
+        res.on('data', (chunk: Buffer | string) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.byteLength;
+          if (totalBytes > MAX_FEED_BYTES) {
+            res.destroy();
+            finishError(new Error('Feed response exceeded size limit'));
+            return;
+          }
+          chunks.push(buf);
+        });
+
+        res.on('end', () => {
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener('abort', onAbort);
+          resolve({
+            status,
+            location,
+            contentLength,
+            body: Buffer.concat(chunks),
+          });
+        });
+
+        res.on('error', finishError);
+      },
+    );
+
+    const onAbort = () => {
+      req.destroy(new Error('Feed fetch timed out'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    req.on('error', finishError);
+    req.end();
+  });
+}
+
 async function fetchSafeXml(feedUrl: string, signal: AbortSignal): Promise<string> {
   let currentUrl = feedUrl;
 
@@ -322,38 +437,23 @@ async function fetchSafeXml(feedUrl: string, signal: AbortSignal): Promise<strin
       throw new Error('Blocked unsafe feed destination');
     }
 
-    const res = await fetch(currentUrl, {
-      signal,
-      cache: 'no-store',
-      redirect: 'manual',
-      headers: {
-        'User-Agent': 'EasiTex-Intelligence-Bot/1.0 (+https://www.easitex.online)',
-        Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-      },
-    });
+    const res = await requestPinnedPublicUrl(currentUrl, signal);
 
     if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location');
-      if (!location) throw new Error('Redirect without location');
-      currentUrl = new URL(location, currentUrl).toString();
+      if (!res.location) throw new Error('Redirect without location');
+      currentUrl = new URL(res.location, currentUrl).toString();
       continue;
     }
 
-    if (!res.ok) {
+    if (res.status < 200 || res.status >= 300) {
       throw new Error(`HTTP ${res.status}`);
     }
 
-    const contentLength = Number(res.headers.get('content-length') ?? '0');
-    if (Number.isFinite(contentLength) && contentLength > MAX_FEED_BYTES) {
+    if (res.body.byteLength > MAX_FEED_BYTES) {
       throw new Error('Feed response exceeded size limit');
     }
 
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > MAX_FEED_BYTES) {
-      throw new Error('Feed response exceeded size limit');
-    }
-
-    return new TextDecoder('utf-8').decode(buf);
+    return new TextDecoder('utf-8').decode(res.body);
   }
 
   throw new Error('Too many redirects');

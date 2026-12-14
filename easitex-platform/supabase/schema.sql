@@ -132,16 +132,10 @@ create unique index if not exists subscribers_email_uq
   on public.subscribers (lower(email));
 
 alter table public.subscribers enable row level security;
-revoke select, update, delete on public.subscribers from anon;
+revoke all on public.subscribers from anon;
 
+-- Subscriptions are written strictly server-side via Next.js rate-limited handlers using service_role.
 drop policy if exists "anyone can subscribe" on public.subscribers;
-create policy "anyone can subscribe" on public.subscribers
-  for insert to anon, authenticated
-  with check (
-    char_length(email) between 5 and 254
-    and email ~* '^[^\s@]+@[^\s@]+\.[^\s@]{2,}$'
-    and source in ('web', 'footer', 'newsletter', 'api')
-  );
 
 drop policy if exists "admins read subscribers" on public.subscribers;
 create policy "admins read subscribers" on public.subscribers
@@ -170,6 +164,19 @@ create table if not exists public.external_news (
 
 create index if not exists external_news_approved_idx
   on public.external_news (is_approved, published_at desc);
+
+alter table public.external_news
+  add column if not exists feed_target text not null default 'wire';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'external_news_feed_target_check'
+  ) then
+    alter table public.external_news
+      add constraint external_news_feed_target_check check (feed_target in ('wire', 'owner'));
+  end if;
+end $$;
 
 alter table public.external_news enable row level security;
 revoke insert, update, delete on public.external_news from anon;
@@ -214,20 +221,10 @@ create table if not exists public.sustainability_assessments (
 );
 
 alter table public.sustainability_assessments enable row level security;
-revoke select, update, delete on public.sustainability_assessments from anon;
+revoke all on public.sustainability_assessments from anon;
 
+-- Sustainability assessments are scored & inserted strictly server-side via service_role.
 drop policy if exists "anyone can submit assessment" on public.sustainability_assessments;
-create policy "anyone can submit assessment" on public.sustainability_assessments
-  for insert to anon, authenticated
-  with check (
-    char_length(verification_id) between 8 and 64
-    and char_length(sku_name) between 1 and 120
-    and char_length(mill_name) between 1 and 120
-    and total_score between 0 and 100
-    and grade in ('A', 'B', 'C', 'D')
-    and char_length(verdict) between 1 and 200
-    and jsonb_typeof(payload) = 'object'
-  );
 
 drop policy if exists "admins read assessments" on public.sustainability_assessments;
 create policy "admins read assessments" on public.sustainability_assessments
@@ -254,17 +251,25 @@ create table if not exists public.rss_feeds (
 create index if not exists rss_feeds_active_idx
   on public.rss_feeds (is_active, created_at asc);
 
+alter table public.rss_feeds
+  add column if not exists feed_target text not null default 'wire';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'rss_feeds_feed_target_check'
+  ) then
+    alter table public.rss_feeds
+      add constraint rss_feeds_feed_target_check check (feed_target in ('wire', 'owner'));
+  end if;
+end $$;
+
 alter table public.rss_feeds enable row level security;
--- Least privilege: anon can read only public active-feed config columns, never operational status/errors.
+-- Least privilege: rss_feeds config & third-party URLs are only read server-side (service_role) or by admins.
 revoke all on public.rss_feeds from anon;
-grant select (id, label, default_source_name, url, feed_target, is_google_news, is_active, skip_keyword_filter, created_at)
-  on public.rss_feeds to anon;
 grant select, insert, update, delete on public.rss_feeds to authenticated;
 
 drop policy if exists "public reads active rss_feeds" on public.rss_feeds;
-create policy "public reads active rss_feeds" on public.rss_feeds
-  for select to anon, authenticated
-  using (is_active = true);
 
 drop policy if exists "admins read all rss_feeds" on public.rss_feeds;
 create policy "admins read all rss_feeds" on public.rss_feeds
@@ -359,6 +364,9 @@ create index if not exists polls_active_idx
   on public.polls (is_active, created_at desc);
 
 alter table public.polls enable row level security;
+revoke insert, update, delete on public.polls from anon;
+grant select on public.polls to anon;
+grant select, insert, update, delete on public.polls to authenticated;
 
 drop policy if exists "public reads active polls" on public.polls;
 create policy "public reads active polls" on public.polls
@@ -431,6 +439,7 @@ create table if not exists public.poll_votes (
 
 alter table public.poll_votes enable row level security;
 revoke all on public.poll_votes from anon;
+grant select, delete on public.poll_votes to authenticated;
 
 drop policy if exists "admins read poll_votes" on public.poll_votes;
 create policy "admins read poll_votes" on public.poll_votes

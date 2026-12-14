@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import { readSupabaseEnv } from '@/lib/admin-auth';
-import { jsonError } from '@/lib/api-error';
+import { jsonError, readBoundedJson } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import {
   checkRateLimit,
@@ -22,12 +22,14 @@ export async function POST(req: NextRequest) {
     return tooManyRequestsResponse(limit, corsHeaders);
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return jsonError('Invalid JSON request body.', 400, corsHeaders);
+  const bodyRes = await readBoundedJson(req, 4096);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, {
+      ...corsHeaders,
+      ...rateLimitHeaders(limit),
+    });
   }
+  const body = bodyRes.data;
 
   const parsed = resetPasswordSchema.safeParse(body);
   if (!parsed.success) {
@@ -35,6 +37,14 @@ export async function POST(req: NextRequest) {
       ...corsHeaders,
       ...rateLimitHeaders(limit),
     });
+  }
+
+  const acctResetLimit = checkRateLimit(`auth-reset-acct:${parsed.data.email}`, {
+    limit: 3,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!acctResetLimit.allowed) {
+    return tooManyRequestsResponse(acctResetLimit, corsHeaders);
   }
 
   const { url, anonKey } = readSupabaseEnv();

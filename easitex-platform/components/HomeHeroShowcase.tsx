@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import PopularPoll from '@/components/PopularPoll';
 import WatchDemoButton from '@/components/WatchDemoButton';
-import { DEFAULT_FALLBACK_POLL } from '@/lib/polls';
 import type { PollRecord } from '@/lib/types';
 
 export interface HeroNewsSlide {
@@ -89,11 +88,11 @@ function SlideLink({
 
 export default function HomeHeroShowcase({
   slides = DEFAULT_HERO_NEWS,
-  poll = DEFAULT_FALLBACK_POLL,
+  poll = null,
   pollIsLive = false,
 }: {
   slides?: HeroNewsSlide[];
-  poll?: PollRecord;
+  poll?: PollRecord | null;
   pollIsLive?: boolean;
 }) {
   const items = slides.length > 0 ? slides.slice(0, 3) : DEFAULT_HERO_NEWS;
@@ -134,8 +133,12 @@ export default function HomeHeroShowcase({
         </svg>
 
         <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-8 xl:gap-10">
-          {/* LEFT COLUMN: Editorial Headline + CTA + 2 Compact News Queue Cards */}
-          <div className="flex flex-col justify-between gap-6 lg:col-span-5">
+          {/* LEFT COLUMN: Editorial Headline + CTA + Optional Popular Poll */}
+          <div
+            className={`flex flex-col gap-6 lg:col-span-5 ${
+              poll ? 'justify-between' : 'justify-center'
+            }`}
+          >
             <div>
               <h1 className="font-serif text-2xl font-bold leading-[1.18] tracking-[-0.02em] text-ink sm:text-3xl lg:text-[2.1rem] xl:text-[2.35rem]">
                 Transparent, Compliant &amp; Sustainable Textiles.
@@ -180,8 +183,8 @@ export default function HomeHeroShowcase({
               </div>
             </div>
 
-            {/* Bottom-Left Popular Poll */}
-            <PopularPoll initialPoll={poll} isLive={pollIsLive} compact />
+            {/* Bottom-Left Popular Poll (only shown when an active poll exists) */}
+            {poll && <PopularPoll initialPoll={poll} isLive={pollIsLive} compact />}
           </div>
 
           {/* RIGHT COLUMN: Notched Editorial News Showcase Card (News is the Main Highlight) */}

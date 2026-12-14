@@ -16,14 +16,18 @@ export async function POST(req: NextRequest) {
   const limit = checkRateLimit(`wire-refresh:${ip}`, { limit: 6, windowMs: 60 * 1000 });
   if (!limit.allowed) return tooManyRequestsResponse(limit, corsHeaders);
 
-  revalidateTag('wire-news');
-  revalidateTag('editorial');
-  revalidatePath('/');
-  revalidatePath('/knowledge-hub');
-  revalidatePath('/rss-feeds');
+  // Coalesce global cache purges so rotating IPs cannot force repeated upstream RSS fetches.
+  const globalCooldown = checkRateLimit('wire-refresh:global', { limit: 1, windowMs: 30 * 1000 });
+  if (globalCooldown.allowed) {
+    revalidateTag('wire-news');
+    revalidateTag('editorial');
+    revalidatePath('/');
+    revalidatePath('/knowledge-hub');
+    revalidatePath('/rss-feeds');
+  }
 
   return NextResponse.json(
-    { ok: true },
+    { ok: true, cached: !globalCooldown.allowed },
     { headers: { ...corsHeaders, ...rateLimitHeaders(limit) } },
   );
 }

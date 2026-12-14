@@ -102,22 +102,36 @@ export async function POST(req: NextRequest) {
 
   const cloudCfg = readWhatsAppCloudConfig();
   if (normalizedPhone && cloudCfg.canSend) {
-    const apiResult = await sendWhatsAppCloudEnquiryAck({
-      toDigits: normalizedPhone,
-      name: data.name,
-      topicLabel: topic.label,
+    // Prevent SMS/WhatsApp pumping to arbitrary third-party phone numbers.
+    const recipientLimit = checkRateLimit(`wa-recipient:${normalizedPhone}`, {
+      limit: 2,
+      windowMs: 24 * 60 * 60 * 1000,
     });
+    const globalCloudLimit = recipientLimit.allowed
+      ? checkRateLimit('wa-cloud-global', {
+          limit: 30,
+          windowMs: 60 * 60 * 1000,
+        })
+      : null;
 
-    if (apiResult.sent) {
-      return NextResponse.json(
-        {
-          ok: true,
-          mode: 'cloud-api',
-          chatUrl,
-          message: `Automated WhatsApp confirmation dispatched from ${WHATSAPP_DISPLAY_NUMBER}. You can also open the chat thread directly below.`,
-        },
-        { headers: { ...corsHeaders, ...rateLimitHeaders(limit) } },
-      );
+    if (recipientLimit.allowed && globalCloudLimit?.allowed) {
+      const apiResult = await sendWhatsAppCloudEnquiryAck({
+        toDigits: normalizedPhone,
+        name: data.name,
+        topicLabel: topic.label,
+      });
+
+      if (apiResult.sent) {
+        return NextResponse.json(
+          {
+            ok: true,
+            mode: 'cloud-api',
+            chatUrl,
+            message: `Automated WhatsApp confirmation dispatched from ${WHATSAPP_DISPLAY_NUMBER}. You can also open the chat thread directly below.`,
+          },
+          { headers: { ...corsHeaders, ...rateLimitHeaders(limit) } },
+        );
+      }
     }
   }
 

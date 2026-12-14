@@ -20,7 +20,7 @@ export const DEFAULT_FALLBACK_POLL: PollRecord = {
 };
 
 export interface ActivePollResult {
-  poll: PollRecord;
+  poll: PollRecord | null;
   isLive: boolean;
 }
 
@@ -31,7 +31,8 @@ export interface PollArchiveResult {
 
 /**
  * Fetches the active B2B reader poll from Supabase (`public.polls`).
- * Gracefully falls back to the default question if Supabase is not configured or unreachable.
+ * Returns `poll: null` when Supabase is connected and the admin has closed or deleted all active polls.
+ * Falls back to `DEFAULT_FALLBACK_POLL` only when Supabase is unconfigured or the `polls` table does not exist yet.
  */
 export async function getActivePoll(): Promise<ActivePollResult> {
   try {
@@ -48,17 +49,20 @@ export async function getActivePoll(): Promise<ActivePollResult> {
       .limit(1)
       .maybeSingle();
 
-    if (!error && data) {
-      return { poll: data as PollRecord, isLive: true };
+    if (!error) {
+      return data
+        ? { poll: data as PollRecord, isLive: true }
+        : { poll: null, isLive: false };
     }
-    if (error) {
-      console.error('polls query failed:', error.message);
+    if (error.code === '42P01') {
+      return { poll: DEFAULT_FALLBACK_POLL, isLive: false };
     }
+    console.error('polls query failed:', error.message);
   } catch (err) {
     console.error('polls fetch threw:', err instanceof Error ? err.message : err);
   }
 
-  return { poll: DEFAULT_FALLBACK_POLL, isLive: false };
+  return { poll: null, isLive: false };
 }
 
 /**
@@ -81,15 +85,21 @@ export async function getAllPolls(): Promise<PollArchiveResult> {
       .select('id, question, option_1, option_2, option_3, option_4, votes_1, votes_2, votes_3, votes_4, is_active, created_at')
       .order('created_at', { ascending: false });
 
-    if (!error && Array.isArray(data) && data.length > 0) {
+    if (!error && Array.isArray(data)) {
       const rows = data as PollRecord[];
       const currentActive = rows.find((p) => p.is_active) ?? null;
       const pastPolls = rows.filter((p) => !p.is_active);
       return {
         activePoll: currentActive
           ? { poll: currentActive, isLive: true }
-          : { poll: DEFAULT_FALLBACK_POLL, isLive: false },
+          : { poll: null, isLive: false },
         pastPolls,
+      };
+    }
+    if (error?.code === '42P01') {
+      return {
+        activePoll: { poll: DEFAULT_FALLBACK_POLL, isLive: false },
+        pastPolls: [],
       };
     }
     if (error) {
@@ -100,7 +110,7 @@ export async function getAllPolls(): Promise<PollArchiveResult> {
   }
 
   return {
-    activePoll: { poll: DEFAULT_FALLBACK_POLL, isLive: false },
+    activePoll: { poll: null, isLive: false },
     pastPolls: [],
   };
 }

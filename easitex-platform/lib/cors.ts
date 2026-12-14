@@ -31,6 +31,17 @@ export function getAllowedOrigins(): Set<string> {
   const vercelOrigin = toOrigin(process.env.VERCEL_URL);
   if (vercelOrigin) origins.add(vercelOrigin);
 
+  const vercelBranchOrigin = toOrigin(process.env.VERCEL_BRANCH_URL);
+  if (vercelBranchOrigin) origins.add(vercelBranchOrigin);
+
+  const vercelProdOrigin = toOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  if (vercelProdOrigin) {
+    origins.add(vercelProdOrigin);
+    if (vercelProdOrigin.includes('://www.')) {
+      origins.add(vercelProdOrigin.replace('://www.', '://'));
+    }
+  }
+
   const extra = process.env.ALLOWED_ORIGINS ?? '';
   for (const candidate of extra.split(',')) {
     const origin = toOrigin(candidate);
@@ -45,34 +56,6 @@ export function getAllowedOrigins(): Set<string> {
   return origins;
 }
 
-export function getRequestOrigin(req?: Request): string | null {
-  if (!req) return null;
-  const rawHost =
-    req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
-    req.headers.get('host')?.trim();
-
-  if (rawHost && /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost)) {
-    const rawProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
-    let proto = rawProto === 'http' || rawProto === 'https' ? rawProto : null;
-    if (!proto) {
-      try {
-        const u = new URL(req.url);
-        proto = u.protocol === 'http:' ? 'http' : 'https';
-      } catch {
-        proto = rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1') ? 'http' : 'https';
-      }
-    }
-    return `${proto}://${rawHost.toLowerCase()}`;
-  }
-
-  try {
-    const u = new URL(req.url);
-    return u.origin.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
 export function isOriginAllowed(
   originHeader: string | null | undefined,
   req?: Request,
@@ -81,9 +64,16 @@ export function isOriginAllowed(
   const normalized = toOrigin(originHeader);
   if (!normalized) return null;
 
-  const requestOrigin = getRequestOrigin(req);
-  if (requestOrigin && normalized === requestOrigin) {
-    return originHeader.trim();
+  // Never trust client-modifiable X-Forwarded-Host / Host headers in production.
+  if (process.env.NODE_ENV !== 'production' && req) {
+    try {
+      const reqUrlOrigin = new URL(req.url).origin.toLowerCase();
+      if (normalized === reqUrlOrigin) {
+        return originHeader.trim();
+      }
+    } catch {
+      // Ignore malformed request URLs.
+    }
   }
 
   const allowed = getAllowedOrigins();

@@ -170,9 +170,17 @@ export const externalNewsPatchSchema = z
     message: 'Provide is_approved or feed_target to update.',
   });
 
+const pollUuidSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    'Invalid poll ID.',
+  );
+
 export const pollVoteSchema = z
   .object({
-    pollId: z.string().trim().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Invalid poll ID.'),
+    pollId: pollUuidSchema,
     optionNumber: z.number().int().min(1).max(4),
     website: z.string().max(200).optional().default(''),
   })
@@ -196,20 +204,20 @@ export const pollPatchSchema = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('reset'),
-      id: uuidSchema,
+      id: pollUuidSchema,
     })
     .strict(),
   z
     .object({
       action: z.literal('toggle'),
-      id: uuidSchema,
+      id: pollUuidSchema,
       is_active: z.boolean(),
     })
     .strict(),
   z
     .object({
       action: z.literal('update'),
-      id: uuidSchema,
+      id: pollUuidSchema,
       question: pollInputSchema.shape.question,
       option_1: pollInputSchema.shape.option_1,
       option_2: pollInputSchema.shape.option_2,
@@ -221,6 +229,6 @@ export const pollPatchSchema = z.discriminatedUnion('action', [
 
 export const pollDeleteSchema = z
   .object({
-    id: uuidSchema,
+    id: pollUuidSchema,
   })
   .strict();

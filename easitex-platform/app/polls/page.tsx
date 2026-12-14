@@ -99,7 +99,7 @@ function ClosedPollCard({ poll }: { poll: PollRecord }) {
 
 export default async function PollsArchivePage() {
   const { activePoll, pastPolls } = await getAllPolls();
-  const showActivePoll = activePoll.isLive || pastPolls.length === 0;
+  const activeRecord = activePoll.poll;
 
   return (
     <div className="bg-ivory">
@@ -120,13 +120,13 @@ export default async function PollsArchivePage() {
         </div>
       </section>
 
-      {/* Current Active Poll (rendered when an active poll is open or preview fallback applies) */}
-      {showActivePoll && (
+      {/* Current Active Poll (only rendered when an active poll exists or offline preview applies) */}
+      {activeRecord && (
         <section className="border-b border-rule py-10 sm:py-14">
           <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
             <div className="mx-auto max-w-2xl">
               <PopularPoll
-                initialPoll={activePoll.poll}
+                initialPoll={activeRecord}
                 isLive={activePoll.isLive}
                 showArchiveLink={false}
               />

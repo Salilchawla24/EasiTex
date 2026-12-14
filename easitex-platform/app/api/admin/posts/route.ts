@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidateEditorialPaths } from '@/app/actions';
 import { requireAdminRequest, setAdminAuthCookies } from '@/lib/admin-auth';
-import { jsonError, safeErrorMessage } from '@/lib/api-error';
+import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import { checkRateLimit, getClientIp, tooManyRequestsResponse } from '@/lib/rate-limit';
 import { articleInputSchema, articlePatchSchema, uuidSchema } from '@/lib/schemas';
@@ -17,12 +17,11 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdminRequest(req);
   if (!auth.ok) return auth.response;
 
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return jsonError('Invalid JSON request body.', 400, corsHeaders);
+  const bodyRes = await readBoundedJson(req, 262144);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, corsHeaders);
   }
+  const raw = bodyRes.data;
 
   const parsed = articleInputSchema.safeParse(raw);
   if (!parsed.success) {
@@ -83,12 +82,11 @@ export async function PATCH(req: NextRequest) {
   const auth = await requireAdminRequest(req);
   if (!auth.ok) return auth.response;
 
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return jsonError('Invalid JSON request body.', 400, corsHeaders);
+  const bodyRes = await readBoundedJson(req, 262144);
+  if (!bodyRes.ok) {
+    return jsonError(bodyRes.error, bodyRes.status, corsHeaders);
   }
+  const raw = bodyRes.data;
 
   const parsed = articlePatchSchema.safeParse(raw);
   if (!parsed.success) {

@@ -45,10 +45,47 @@ export function getAllowedOrigins(): Set<string> {
   return origins;
 }
 
-export function isOriginAllowed(originHeader: string | null | undefined): string | null {
+export function getRequestOrigin(req?: Request): string | null {
+  if (!req) return null;
+  const rawHost =
+    req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
+    req.headers.get('host')?.trim();
+
+  if (rawHost && /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost)) {
+    const rawProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+    let proto = rawProto === 'http' || rawProto === 'https' ? rawProto : null;
+    if (!proto) {
+      try {
+        const u = new URL(req.url);
+        proto = u.protocol === 'http:' ? 'http' : 'https';
+      } catch {
+        proto = rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1') ? 'http' : 'https';
+      }
+    }
+    return `${proto}://${rawHost.toLowerCase()}`;
+  }
+
+  try {
+    const u = new URL(req.url);
+    return u.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function isOriginAllowed(
+  originHeader: string | null | undefined,
+  req?: Request,
+): string | null {
   if (!originHeader) return null;
   const normalized = toOrigin(originHeader);
   if (!normalized) return null;
+
+  const requestOrigin = getRequestOrigin(req);
+  if (requestOrigin && normalized === requestOrigin) {
+    return originHeader.trim();
+  }
+
   const allowed = getAllowedOrigins();
   return allowed.has(normalized) ? originHeader.trim() : null;
 }
@@ -67,7 +104,7 @@ export function getCorsHeaders(
   const origin = req.headers.get('origin');
   if (!origin) return headers;
 
-  const matchedOrigin = isOriginAllowed(origin);
+  const matchedOrigin = isOriginAllowed(origin, req);
   if (!matchedOrigin) return headers;
 
   headers['Access-Control-Allow-Origin'] = matchedOrigin;
@@ -85,7 +122,7 @@ export function createCorsPreflightResponse(
   allowCredentials = false,
 ): Response {
   const origin = req.headers.get('origin');
-  if (origin && !isOriginAllowed(origin)) {
+  if (origin && !isOriginAllowed(origin, req)) {
     return new Response(null, { status: 403, headers: { Vary: 'Origin' } });
   }
   return new Response(null, {

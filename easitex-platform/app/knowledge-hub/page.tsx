@@ -25,7 +25,12 @@ export default async function KnowledgeHubPage({
   const rawQuery = typeof searchParams?.q === 'string' ? searchParams.q : '';
   const parsedQuery = searchQuerySchema.safeParse(rawQuery);
   const initialQuery = parsedQuery.success ? parsedQuery.data : rawQuery.slice(0, 120);
-  const initialFeed = searchParams?.feed === 'owner' ? 'owner' : 'wire';
+  const initialFeed =
+    searchParams?.feed === 'owner' || searchParams?.feed === 'briefs'
+      ? 'briefs'
+      : searchParams?.feed === 'wire'
+        ? 'wire'
+        : 'all';
 
   return (
     <KnowledgeHubWorkspace

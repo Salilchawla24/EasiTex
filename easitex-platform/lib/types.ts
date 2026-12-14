@@ -99,6 +99,21 @@ export interface AssessmentRecord {
   created_at: string;
 }
 
+export interface PollRecord {
+  id: string;
+  question: string;
+  option_1: string;
+  option_2: string;
+  option_3: string;
+  option_4: string;
+  votes_1: number;
+  votes_2: number;
+  votes_3: number;
+  votes_4: number;
+  is_active: boolean;
+  created_at: string;
+}
+
 export interface FormState {
   ok: boolean;
   message: string;

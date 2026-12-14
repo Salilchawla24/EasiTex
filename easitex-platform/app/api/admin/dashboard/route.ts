@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const sb = auth.userClient;
-    const [articlesRes, wireRes, feedsRes, subsRes, assessRes] = await Promise.all([
+    const [articlesRes, wireRes, feedsRes, subsRes, assessRes, pollRes] = await Promise.all([
       sb
         .from('easitex_posts')
         .select('*')
@@ -40,6 +40,11 @@ export async function GET(req: NextRequest) {
         .select('id, verification_id, sku_name, mill_name, total_score, grade, verdict, created_at')
         .order('created_at', { ascending: false })
         .limit(50),
+      sb
+        .from('polls')
+        .select('*')
+        .order('is_active', { ascending: false })
+        .order('created_at', { ascending: false }),
     ]);
 
     if (articlesRes.error) {
@@ -50,6 +55,9 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const pollList = pollRes.error ? [] : (pollRes.data ?? []);
+    const activePoll = pollList.find((p) => (p as { is_active?: boolean }).is_active) ?? null;
+
     const res = NextResponse.json(
       {
         ok: true,
@@ -59,6 +67,9 @@ export async function GET(req: NextRequest) {
         feeds: feedsRes.error ? [] : (feedsRes.data ?? []),
         subscribers: subsRes.error ? [] : (subsRes.data ?? []),
         assessments: assessRes.error ? [] : (assessRes.data ?? []),
+        pollsTableMissing: Boolean(pollRes.error),
+        polls: pollList,
+        activePoll,
       },
       {
         headers: {

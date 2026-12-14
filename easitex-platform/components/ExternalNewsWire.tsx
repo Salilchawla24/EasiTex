@@ -58,16 +58,11 @@ export default function ExternalNewsWire({
                   className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                 />
               )}
-              <div className="flex flex-wrap items-center gap-2 text-[10px] tracking-micro uppercase">
-                <span className="inline-flex items-center border border-[#D6D3C9] bg-paper px-2.5 py-0.5 font-semibold text-muted">
-                  EXTERNAL SOURCE · {cleanSource}
-                </span>
-                <span className="font-semibold text-muted">
-                  <span className="text-forest">{item.category}</span>
-                  {' • '}
-                  <time dateTime={item.published_at}>{formatTimeAgo(item.published_at)}</time>
-                </span>
-              </div>
+              <p className="text-[10px] font-semibold tracking-micro uppercase text-muted">
+                <span className="text-forest">{item.category}</span>
+                {' · '}
+                <time dateTime={item.published_at}>{formatTimeAgo(item.published_at)}</time>
+              </p>
               <h3 className="mt-2.5 font-serif text-lg font-bold leading-snug tracking-editorial text-ink sm:text-xl">
                 <a
                   href={href}
@@ -78,14 +73,17 @@ export default function ExternalNewsWire({
                   {cleanTitle}
                 </a>
               </h3>
-              <a
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-auto inline-flex min-h-[36px] items-center pt-3 text-[11px] font-bold tracking-micro uppercase text-forest hover:underline"
-              >
-                READ ON SOURCE ↗
-              </a>
+              <div className="mt-auto flex items-center justify-between gap-3 pt-4 text-xs">
+                <span className="truncate text-muted">{cleanSource}</span>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 text-[11px] font-bold tracking-micro uppercase text-forest hover:underline"
+                >
+                  Read ↗
+                </a>
+              </div>
             </article>
           );
         })}

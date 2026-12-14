@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import AdminAudiencePanel from '@/components/AdminAudiencePanel';
+import AdminPollPanel from '@/components/AdminPollPanel';
 import AdminRssPanel from '@/components/AdminRssPanel';
 import { formatDate } from '@/lib/format';
 import {
@@ -12,12 +13,13 @@ import {
   type AssessmentRecord,
   type Category,
   type ExternalNewsItem,
+  type PollRecord,
   type RssFeedRecord,
   type SubscriberRecord,
 } from '@/lib/types';
 import { validateArticle } from '@/lib/validation';
 
-type AdminTab = 'rss' | 'dispatches' | 'audience';
+type AdminTab = 'rss' | 'dispatches' | 'poll' | 'audience';
 
 type Draft = {
   id: string | null;
@@ -62,7 +64,7 @@ const slugify = (s: string) =>
 const fieldCls =
   'min-h-[44px] w-full border border-rule bg-paper px-3.5 py-2.5 text-base text-ink placeholder:text-muted focus:border-forest focus:outline-none sm:text-sm';
 
-export default function AdminClient() {
+export default function AdminClient({ mode = 'dashboard' }: { mode?: 'dashboard' | 'login' }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [configured, setConfigured] = useState(true);
@@ -78,6 +80,8 @@ export default function AdminClient() {
   const [feedsTableMissing, setFeedsTableMissing] = useState(false);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
   const [assessments, setAssessments] = useState<AssessmentRecord[]>([]);
+  const [polls, setPolls] = useState<PollRecord[]>([]);
+  const [pollsTableMissing, setPollsTableMissing] = useState(false);
 
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -99,6 +103,8 @@ export default function AdminClient() {
         feedsTableMissing?: boolean;
         subscribers?: SubscriberRecord[];
         assessments?: AssessmentRecord[];
+        pollsTableMissing?: boolean;
+        polls?: PollRecord[];
       };
 
       if (!res.ok || !json.ok) {
@@ -112,6 +118,8 @@ export default function AdminClient() {
       setFeeds(json.feeds ?? []);
       setSubscribers(json.subscribers ?? []);
       setAssessments(json.assessments ?? []);
+      setPollsTableMissing(Boolean(json.pollsTableMissing));
+      setPolls(json.polls ?? []);
     } catch {
       setNotice({ ok: false, text: 'Could not load dashboard data.' });
     }
@@ -131,6 +139,10 @@ export default function AdminClient() {
       setAuthed(Boolean(json.authed));
       setIsAdmin(Boolean(json.isAdmin));
       if (isConfigured && json.authed && json.isAdmin) {
+        if (mode === 'login') {
+          router.replace('/admin');
+          return;
+        }
         await load();
       }
     } catch {
@@ -213,7 +225,12 @@ export default function AdminClient() {
     setFeeds([]);
     setSubscribers([]);
     setAssessments([]);
+    setPolls([]);
+    setPollsTableMissing(false);
     setDraft(EMPTY);
+    if (mode === 'dashboard') {
+      router.replace('/admin/login');
+    }
   }
 
   async function syncTextileFeeds() {
@@ -633,6 +650,7 @@ export default function AdminClient() {
           [
             { id: 'rss', label: 'RSS Feeds & Live Wire' },
             { id: 'dispatches', label: 'Editorial Dispatches' },
+            { id: 'poll', label: 'Popular Poll' },
             { id: 'audience', label: 'Subscribers & Score Ledger' },
           ] as const
         ).map((tab) => {
@@ -958,6 +976,15 @@ export default function AdminClient() {
               </ul>
             </section>
           </>
+        )}
+
+        {activeTab === 'poll' && (
+          <AdminPollPanel
+            polls={polls}
+            pollsTableMissing={pollsTableMissing}
+            onNotice={setNotice}
+            onReload={load}
+          />
         )}
 
         {activeTab === 'audience' && (

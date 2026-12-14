@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import DppPassportPreview from '@/components/DppPassportPreview';
 import DualNewsStream from '@/components/DualNewsStream';
+import FaqAccordion from '@/components/FaqAccordion';
 import HomeHeroShowcase, { type HeroNewsSlide } from '@/components/HomeHeroShowcase';
+import LeadershipSection from '@/components/LeadershipSection';
 import WireImage from '@/components/WireImage';
 import { getOwnerFeedExternalItems, getPublishedArticles, getTextileWireNews } from '@/lib/articles';
+import { EASITEX_FAQS } from '@/lib/faq';
 import { formatDate, formatTimeAgo } from '@/lib/format';
+import { getActivePoll } from '@/lib/polls';
 import { safeHttpUrl } from '@/lib/safe-url';
 import { decodeHtmlEntities } from '@/lib/sanitize';
 import type { Article, ExternalNewsItem } from '@/lib/types';
@@ -106,17 +110,18 @@ function buildHeroNewsSlides(articles: Article[], wireItems: ExternalNewsItem[])
 }
 
 export default async function HomePage() {
-  const [articles, wireItems, ownerWireItems] = await Promise.all([
+  const [articles, wireItems, ownerWireItems, activePoll] = await Promise.all([
     getPublishedArticles(),
     getTextileWireNews(6),
     getOwnerFeedExternalItems(6),
+    getActivePoll(),
   ]);
   const heroNewsSlides = buildHeroNewsSlides(articles, [...ownerWireItems, ...wireItems]);
 
   return (
     <>
       {/* 1. ASYMMETRIC HERO SHOWCASE (#FAF9F5) */}
-      <HomeHeroShowcase slides={heroNewsSlides} />
+      <HomeHeroShowcase slides={heroNewsSlides} poll={activePoll.poll} pollIsLive={activePoll.isLive} />
 
       {/* 2. EDITORIAL SPREAD & LIVE TEXTILE INTELLIGENCE (#FAF9F5) */}
       <section className="border-b border-rule bg-ivory py-12 sm:py-16">
@@ -406,7 +411,7 @@ export default async function HomePage() {
       </section>
 
       {/* 4. STANDARDS & TRUST ALIGNMENT (#FAF9F5) */}
-      <section className="bg-ivory py-12 sm:py-16">
+      <section className="border-b border-rule bg-ivory py-12 sm:py-16">
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div>
@@ -430,6 +435,35 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* 5. FREQUENTLY ASKED QUESTIONS (#FAF9F5) */}
+      <section id="faq" className="bg-ivory py-12 sm:py-16 lg:py-20">
+        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
+          <div className="mx-auto max-w-4xl">
+            <div className="flex flex-wrap items-end justify-between gap-4 pb-8">
+              <div>
+                <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
+                  Frequently Asked Questions
+                </p>
+                <h2 className="mt-1 font-serif text-2xl font-bold tracking-editorial text-ink sm:text-3xl">
+                  Common questions on compliance &amp; product circularity
+                </h2>
+              </div>
+              <Link
+                href="/faq"
+                className="text-xs font-semibold tracking-micro uppercase text-forest hover:underline"
+              >
+                Full FAQ Page →
+              </Link>
+            </div>
+
+            <FaqAccordion items={EASITEX_FAQS} defaultOpenIndex={0} />
+          </div>
+        </div>
+      </section>
+
+      {/* 6. THE PEOPLE BEHIND EASITEX (#FFFFFF) */}
+      <LeadershipSection surface="paper" />
     </>
   );
 }

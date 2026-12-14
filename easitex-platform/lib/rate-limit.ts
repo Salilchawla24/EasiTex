@@ -21,11 +21,16 @@ interface BucketEntry {
 const MAX_STORE_SIZE = 10_000;
 const globalStore = globalThis as typeof globalThis & {
   __easitexRateLimitStore?: Map<string, BucketEntry>;
+  __easitexSlidingStore?: Map<string, number[]>;
 };
 
 const store =
   globalStore.__easitexRateLimitStore ??
   (globalStore.__easitexRateLimitStore = new Map<string, BucketEntry>());
+
+const slidingStore =
+  globalStore.__easitexSlidingStore ??
+  (globalStore.__easitexSlidingStore = new Map<string, number[]>());
 
 function pruneExpired(now: number) {
   if (store.size < 1000) return;
@@ -91,6 +96,49 @@ export function checkRateLimit(key: string, config: RateLimitConfig): RateLimitR
     remaining,
     resetAt: existing.resetAt,
     retryAfterSeconds,
+  };
+}
+
+/** True sliding-window limiter keeping exact timestamps within `config.windowMs`. */
+export function checkSlidingRateLimit(key: string, config: RateLimitConfig): RateLimitResult {
+  const now = Date.now();
+  const windowStart = now - config.windowMs;
+
+  if (slidingStore.size >= 1000) {
+    for (const [k, stamps] of slidingStore.entries()) {
+      const fresh = stamps.filter((t) => t > windowStart);
+      if (fresh.length === 0) {
+        slidingStore.delete(k);
+      } else {
+        slidingStore.set(k, fresh);
+      }
+    }
+  }
+
+  const prev = (slidingStore.get(key) ?? []).filter((t) => t > windowStart);
+  if (prev.length >= config.limit) {
+    const oldest = prev[0] ?? now;
+    const resetAt = oldest + config.windowMs;
+    return {
+      allowed: false,
+      limit: config.limit,
+      remaining: 0,
+      resetAt,
+      retryAfterSeconds: Math.max(1, Math.ceil((resetAt - now) / 1000)),
+    };
+  }
+
+  const next = [...prev, now];
+  slidingStore.set(key, next);
+  const oldest = next[0] ?? now;
+  const resetAt = oldest + config.windowMs;
+
+  return {
+    allowed: true,
+    limit: config.limit,
+    remaining: Math.max(0, config.limit - next.length),
+    resetAt,
+    retryAfterSeconds: Math.max(1, Math.ceil((resetAt - now) / 1000)),
   };
 }
 

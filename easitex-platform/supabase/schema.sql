@@ -338,3 +338,165 @@ values
     false
   )
 on conflict (url) do nothing;
+
+-- ── Reader Pulse / Popular Poll (`polls`) ──────────────────────────────
+create table if not exists public.polls (
+  id uuid primary key default gen_random_uuid(),
+  question text not null check (char_length(question) between 5 and 300),
+  option_1 text not null check (char_length(option_1) between 1 and 180),
+  option_2 text not null check (char_length(option_2) between 1 and 180),
+  option_3 text not null check (char_length(option_3) between 1 and 180),
+  option_4 text not null check (char_length(option_4) between 1 and 180),
+  votes_1 integer not null default 0 check (votes_1 >= 0),
+  votes_2 integer not null default 0 check (votes_2 >= 0),
+  votes_3 integer not null default 0 check (votes_3 >= 0),
+  votes_4 integer not null default 0 check (votes_4 >= 0),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists polls_active_idx
+  on public.polls (is_active, created_at desc);
+
+alter table public.polls enable row level security;
+
+drop policy if exists "public reads active polls" on public.polls;
+create policy "public reads active polls" on public.polls
+  for select to anon, authenticated
+  using (is_active = true);
+
+drop policy if exists "admins read all polls" on public.polls;
+create policy "admins read all polls" on public.polls
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "admins insert polls" on public.polls;
+create policy "admins insert polls" on public.polls
+  for insert to authenticated
+  with check (public.is_admin());
+
+drop policy if exists "admins update polls" on public.polls;
+create policy "admins update polls" on public.polls
+  for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "admins delete polls" on public.polls;
+create policy "admins delete polls" on public.polls
+  for delete to authenticated
+  using (public.is_admin());
+
+create or replace function public.increment_poll_vote(target_poll_id uuid, option_number int)
+returns public.polls
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated_row public.polls;
+begin
+  if option_number < 1 or option_number > 4 then
+    raise exception 'option_number must be between 1 and 4';
+  end if;
+
+  update public.polls
+  set
+    votes_1 = votes_1 + case when option_number = 1 then 1 else 0 end,
+    votes_2 = votes_2 + case when option_number = 2 then 1 else 0 end,
+    votes_3 = votes_3 + case when option_number = 3 then 1 else 0 end,
+    votes_4 = votes_4 + case when option_number = 4 then 1 else 0 end
+  where id = target_poll_id
+    and is_active = true
+  returning * into updated_row;
+
+  if updated_row.id is null then
+    raise exception 'Active poll not found';
+  end if;
+
+  return updated_row;
+end
+$$;
+
+revoke all on function public.increment_poll_vote(uuid, int) from public, anon, authenticated;
+
+-- Locked-down voter ledger to prevent duplicate/incognito repeat votes without storing raw IPs
+create table if not exists public.poll_votes (
+  id uuid primary key default gen_random_uuid(),
+  poll_id uuid not null references public.polls (id) on delete cascade,
+  voter_hash text not null check (char_length(voter_hash) between 16 and 128),
+  option_number integer not null check (option_number between 1 and 4),
+  created_at timestamptz not null default now(),
+  constraint poll_votes_unique_voter unique (poll_id, voter_hash)
+);
+
+alter table public.poll_votes enable row level security;
+revoke all on public.poll_votes from anon;
+
+drop policy if exists "admins read poll_votes" on public.poll_votes;
+create policy "admins read poll_votes" on public.poll_votes
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "admins delete poll_votes" on public.poll_votes;
+create policy "admins delete poll_votes" on public.poll_votes
+  for delete to authenticated
+  using (public.is_admin());
+
+create or replace function public.cast_secure_poll_vote(
+  target_poll_id uuid,
+  option_number int,
+  p_voter_hash text
+)
+returns public.polls
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated_row public.polls;
+begin
+  if option_number < 1 or option_number > 4 then
+    raise exception 'option_number must be between 1 and 4';
+  end if;
+
+  if p_voter_hash is null or char_length(trim(p_voter_hash)) < 16 then
+    raise exception 'Invalid voter hash';
+  end if;
+
+  if not exists (
+    select 1 from public.polls where id = target_poll_id and is_active = true
+  ) then
+    raise exception 'Active poll not found';
+  end if;
+
+  insert into public.poll_votes (poll_id, voter_hash, option_number)
+  values (target_poll_id, trim(p_voter_hash), option_number);
+
+  update public.polls
+  set
+    votes_1 = votes_1 + case when option_number = 1 then 1 else 0 end,
+    votes_2 = votes_2 + case when option_number = 2 then 1 else 0 end,
+    votes_3 = votes_3 + case when option_number = 3 then 1 else 0 end,
+    votes_4 = votes_4 + case when option_number = 4 then 1 else 0 end
+  where id = target_poll_id
+    and is_active = true
+  returning * into updated_row;
+
+  return updated_row;
+end
+$$;
+
+revoke all on function public.cast_secure_poll_vote(uuid, int, text) from public, anon, authenticated;
+grant execute on function public.cast_secure_poll_vote(uuid, int, text) to service_role;
+
+insert into public.polls (question, option_1, option_2, option_3, option_4, is_active)
+select
+  'Which EU ESPR & sustainability compliance priority is top of mind for your facility in 2026–2027?',
+  'Digital Product Passport (DPP) & lot-level traceability',
+  'ZDHC MRSL chemical inventory & wastewater compliance',
+  'Primary mill Scope 1–3 carbon & LCA footprint reporting',
+  'Fibre blend verification & recycled content auditing',
+  true
+where not exists (
+  select 1 from public.polls where is_active = true
+);

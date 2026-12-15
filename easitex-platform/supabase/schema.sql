@@ -2,6 +2,7 @@
 -- Run in the Supabase SQL Editor.
 
 create extension if not exists pgcrypto;
+grant usage on schema public to anon, authenticated, service_role;
 
 -- ── Admins ─────────────────────────────────────────────────────────────
 create table if not exists public.admins (
@@ -11,6 +12,7 @@ create table if not exists public.admins (
 alter table public.admins enable row level security;
 revoke all on public.admins from anon;
 grant select on public.admins to authenticated;
+grant all on public.admins to service_role;
 
 create or replace function public.is_admin()
 returns boolean
@@ -86,7 +88,10 @@ create trigger easitex_posts_touch
   for each row execute function public.touch_easitex_post();
 
 alter table public.easitex_posts enable row level security;
-revoke insert, update, delete on public.easitex_posts from anon;
+revoke all on public.easitex_posts from anon;
+grant select on public.easitex_posts to anon;
+grant select, insert, update, delete on public.easitex_posts to authenticated;
+grant all on public.easitex_posts to service_role;
 
 drop policy if exists "public reads published easitex_posts" on public.easitex_posts;
 create policy "public reads published easitex_posts" on public.easitex_posts
@@ -133,6 +138,8 @@ create unique index if not exists subscribers_email_uq
 
 alter table public.subscribers enable row level security;
 revoke all on public.subscribers from anon;
+grant select, delete on public.subscribers to authenticated;
+grant all on public.subscribers to service_role;
 
 -- Subscriptions are written strictly server-side via Next.js rate-limited handlers using service_role.
 drop policy if exists "anyone can subscribe" on public.subscribers;
@@ -151,7 +158,7 @@ create table if not exists public.external_news (
   title text not null check (char_length(title) between 5 and 300),
   source_name text not null check (char_length(source_name) between 1 and 120),
   source_url text not null unique check (
-    source_url ~* '^https?://' and char_length(source_url) between 8 and 500
+    source_url ~* '^https?://' and char_length(source_url) between 8 and 2048
   ),
   category text not null check (
     category in ('Regulations', 'Sustainability', 'Certifications', 'Textile Industry')
@@ -164,6 +171,13 @@ create table if not exists public.external_news (
 
 create index if not exists external_news_approved_idx
   on public.external_news (is_approved, published_at desc);
+
+alter table public.external_news
+  drop constraint if exists external_news_source_url_check;
+alter table public.external_news
+  add constraint external_news_source_url_check check (
+    source_url ~* '^https?://' and char_length(source_url) between 8 and 2048
+  );
 
 alter table public.external_news
   add column if not exists feed_target text not null default 'wire';
@@ -179,7 +193,10 @@ begin
 end $$;
 
 alter table public.external_news enable row level security;
-revoke insert, update, delete on public.external_news from anon;
+revoke all on public.external_news from anon;
+grant select on public.external_news to anon;
+grant select, insert, update, delete on public.external_news to authenticated;
+grant all on public.external_news to service_role;
 
 drop policy if exists "public reads approved external news" on public.external_news;
 create policy "public reads approved external news" on public.external_news
@@ -222,6 +239,8 @@ create table if not exists public.sustainability_assessments (
 
 alter table public.sustainability_assessments enable row level security;
 revoke all on public.sustainability_assessments from anon;
+grant select on public.sustainability_assessments to authenticated;
+grant all on public.sustainability_assessments to service_role;
 
 -- Sustainability assessments are scored & inserted strictly server-side via service_role.
 drop policy if exists "anyone can submit assessment" on public.sustainability_assessments;
@@ -236,7 +255,7 @@ create table if not exists public.rss_feeds (
   id uuid primary key default gen_random_uuid(),
   label text not null check (char_length(label) between 2 and 120),
   default_source_name text not null check (char_length(default_source_name) between 2 and 100),
-  url text not null unique check (url ~* '^https?://' and char_length(url) between 8 and 500),
+  url text not null unique check (url ~* '^https?://' and char_length(url) between 8 and 2048),
   feed_target text not null default 'wire' check (feed_target in ('wire', 'owner')),
   is_google_news boolean not null default false,
   is_active boolean not null default true,
@@ -250,6 +269,13 @@ create table if not exists public.rss_feeds (
 
 create index if not exists rss_feeds_active_idx
   on public.rss_feeds (is_active, created_at asc);
+
+alter table public.rss_feeds
+  drop constraint if exists rss_feeds_url_check;
+alter table public.rss_feeds
+  add constraint rss_feeds_url_check check (
+    url ~* '^https?://' and char_length(url) between 8 and 2048
+  );
 
 alter table public.rss_feeds
   add column if not exists feed_target text not null default 'wire';
@@ -268,6 +294,7 @@ alter table public.rss_feeds enable row level security;
 -- Least privilege: rss_feeds config & third-party URLs are only read server-side (service_role) or by admins.
 revoke all on public.rss_feeds from anon;
 grant select, insert, update, delete on public.rss_feeds to authenticated;
+grant all on public.rss_feeds to service_role;
 
 drop policy if exists "public reads active rss_feeds" on public.rss_feeds;
 
@@ -364,9 +391,10 @@ create index if not exists polls_active_idx
   on public.polls (is_active, created_at desc);
 
 alter table public.polls enable row level security;
-revoke insert, update, delete on public.polls from anon;
+revoke all on public.polls from anon;
 grant select on public.polls to anon;
 grant select, insert, update, delete on public.polls to authenticated;
+grant all on public.polls to service_role;
 
 drop policy if exists "public reads active polls" on public.polls;
 create policy "public reads active polls" on public.polls
@@ -440,6 +468,7 @@ create table if not exists public.poll_votes (
 alter table public.poll_votes enable row level security;
 revoke all on public.poll_votes from anon;
 grant select, delete on public.poll_votes to authenticated;
+grant all on public.poll_votes to service_role;
 
 drop policy if exists "admins read poll_votes" on public.poll_votes;
 create policy "admins read poll_votes" on public.poll_votes

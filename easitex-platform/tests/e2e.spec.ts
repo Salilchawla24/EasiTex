@@ -256,6 +256,29 @@ test.describe('2. Interactive Flows & Forms', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('Password recovery links on / and /admin/login render Set New Password form cleanly', async ({
+    page,
+  }) => {
+    const { pageErrors } = attachErrorListeners(page);
+
+    // 1. Recovery token landed on Site URL (/) redirects to /admin/login and shows Set New Password
+    await page.goto('/#access_token=dummy-recovery-token-123456&type=recovery', {
+      waitUntil: 'load',
+    });
+    await expect(page).toHaveURL(/\/admin\/login$/);
+    await expect(page.getByRole('heading', { name: 'Set New Password' })).toBeVisible();
+    await expect(page.locator('#new-pw')).toBeVisible();
+    await expect(page.locator('#confirm-pw')).toBeVisible();
+
+    // 2. Expired recovery error hash displays clear recovery prompt
+    await page.goto('/admin/login#error_description=Email+link+is+invalid+or+has+expired', {
+      waitUntil: 'load',
+    });
+    await expect(page.locator('p[role="alert"]')).toContainText(/invalid or has expired/i);
+
+    expect(pageErrors).toEqual([]);
+  });
 });
 
 test.describe('3. Responsive & Mobile Layout Checks', () => {

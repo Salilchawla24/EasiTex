@@ -5,6 +5,7 @@ import './globals.css';
 import Footer from '@/components/Footer';
 import Navbar from '@/components/Navbar';
 import NavigationProgress from '@/components/NavigationProgress';
+import RecoveryRedirector from '@/components/RecoveryRedirector';
 import { SITE } from '@/lib/site';
 
 const jakarta = Plus_Jakarta_Sans({
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <NavigationProgress />
         </Suspense>
+        <RecoveryRedirector />
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />

@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import { readSupabaseEnv } from '@/lib/admin-auth';
 import { jsonError, readBoundedJson } from '@/lib/api-error';
-import { getCorsHeaders } from '@/lib/cors';
+import { getCorsHeaders, isOriginAllowed } from '@/lib/cors';
 import {
   checkRateLimit,
   getClientIp,
@@ -47,17 +47,31 @@ export async function POST(req: NextRequest) {
     return tooManyRequestsResponse(acctResetLimit, corsHeaders);
   }
 
+  const allowedOrigin = isOriginAllowed(req.headers.get('origin'), req);
+  const redirectOrigin = allowedOrigin ?? SITE.url;
+
   const { url, anonKey } = readSupabaseEnv();
   if (url && anonKey) {
     try {
       const sb = createClient(url, anonKey, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
-      await sb.auth.resetPasswordForEmail(parsed.data.email, {
-        redirectTo: `${SITE.url}/admin`,
+      const { error } = await sb.auth.resetPasswordForEmail(parsed.data.email, {
+        redirectTo: `${redirectOrigin}/admin/login`,
       });
-    } catch {
-      // Suppress internal auth errors to avoid account enumeration.
+      if (error) {
+        console.error('[Auth Reset] Supabase error:', error.status, error.message);
+        const msgLower = (error.message ?? '').toLowerCase();
+        if (error.status === 429 || msgLower.includes('rate limit')) {
+          return jsonError(
+            'Email sending limit reached. Supabase free-tier email allows ~2 resets/hour — wait before retrying or update the password in Supabase Authentication → Users.',
+            429,
+            { ...corsHeaders, ...rateLimitHeaders(limit), 'Retry-After': '3600' },
+          );
+        }
+      }
+    } catch (err) {
+      console.error('[Auth Reset] Request failed:', err instanceof Error ? err.message : err);
     }
   }
 

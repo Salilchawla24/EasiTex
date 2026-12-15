@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import AdminAudiencePanel from '@/components/AdminAudiencePanel';
 import AdminPollPanel from '@/components/AdminPollPanel';
 import AdminRssPanel from '@/components/AdminRssPanel';
@@ -73,6 +73,14 @@ export default function AdminClient({ mode = 'dashboard' }: { mode?: 'dashboard'
   const [activeTab, setActiveTab] = useState<AdminTab>('rss');
   const [resetMode, setResetMode] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
+  const [recoveryTokens, setRecoveryTokens] = useState<{
+    accessToken?: string;
+    refreshToken?: string;
+    tokenHash?: string;
+  } | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const recoveryCapturedRef = useRef(false);
 
   const [articles, setArticles] = useState<Article[]>([]);
   const [wireItems, setWireItems] = useState<ExternalNewsItem[]>([]);
@@ -154,7 +162,68 @@ export default function AdminClient({ mode = 'dashboard' }: { mode?: 'dashboard'
   }, [load]);
 
   useEffect(() => {
+    function consumeRecoveryFromUrl(): boolean {
+      try {
+        const hashRaw = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+        const hashParams = new URLSearchParams(hashRaw);
+        const searchParams = new URLSearchParams(window.location.search);
+
+        const errDesc = hashParams.get('error_description') || searchParams.get('error_description');
+        const hashType = hashParams.get('type');
+        const queryType = searchParams.get('type');
+        const accessToken = hashParams.get('access_token') || undefined;
+        const refreshToken = hashParams.get('refresh_token') || undefined;
+        const tokenHash = searchParams.get('token_hash') || undefined;
+
+        if (errDesc) {
+          recoveryCapturedRef.current = true;
+          setRecoveryTokens(null);
+          setNotice({
+            ok: false,
+            text: `${errDesc} Please request a fresh password reset link below.`,
+          });
+          setResetMode(true);
+          window.history.replaceState(null, '', window.location.pathname);
+          setReady(true);
+          return true;
+        }
+
+        if (
+          (hashType === 'recovery' && accessToken) ||
+          (queryType === 'recovery' && tokenHash)
+        ) {
+          recoveryCapturedRef.current = true;
+          setRecoveryTokens({ accessToken, refreshToken, tokenHash });
+          setResetMode(false);
+          setNotice(null);
+          // Strip recovery token from URL bar & browser history immediately.
+          window.history.replaceState(null, '', window.location.pathname);
+          setReady(true);
+          return true;
+        }
+      } catch {
+        // Ignore malformed hash/query strings.
+      }
+      return false;
+    }
+
+    function onHashChange() {
+      consumeRecoveryFromUrl();
+    }
+
+    window.addEventListener('hashchange', onHashChange);
+
+    if (consumeRecoveryFromUrl()) {
+      return () => window.removeEventListener('hashchange', onHashChange);
+    }
+
+    if (recoveryCapturedRef.current) {
+      setReady(true);
+      return () => window.removeEventListener('hashchange', onHashChange);
+    }
+
     check();
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, [check]);
 
   async function signIn(e: FormEvent<HTMLFormElement>) {
@@ -213,6 +282,62 @@ export default function AdminClient({ mode = 'dashboard' }: { mode?: 'dashboard'
     } catch {
       setSigningIn(false);
       setNotice({ ok: false, text: 'Password reset request failed.' });
+    }
+  }
+
+  async function completePasswordRecovery(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (signingIn || !recoveryTokens) return;
+
+    if (newPassword.length < 8) {
+      setNotice({ ok: false, text: 'New password must be at least 8 characters.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setNotice({ ok: false, text: 'Passwords do not match.' });
+      return;
+    }
+
+    setSigningIn(true);
+    setNotice(null);
+
+    try {
+      const res = await fetch('/api/auth/complete-recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...recoveryTokens,
+          newPassword,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        authed?: boolean;
+        error?: string;
+        message?: string;
+      };
+      setSigningIn(false);
+
+      if (!res.ok || !json.ok) {
+        setNotice({ ok: false, text: json.error ?? 'Could not update password.' });
+        return;
+      }
+
+      setRecoveryTokens(null);
+      setNewPassword('');
+      setConfirmPassword('');
+      if (json.authed) {
+        router.replace('/admin');
+        await check();
+      } else {
+        setNotice({
+          ok: true,
+          text: 'Password updated! Sign in below with your new password.',
+        });
+      }
+    } catch {
+      setSigningIn(false);
+      setNotice({ ok: false, text: 'Password update request failed. Please try again.' });
     }
   }
 
@@ -440,6 +565,88 @@ export default function AdminClient({ mode = 'dashboard' }: { mode?: 'dashboard'
             <code className="border border-rule bg-ivory px-1.5 py-0.5">.env.local</code>, run{' '}
             <code className="border border-rule bg-ivory px-1.5 py-0.5">supabase/schema.sql</code> in the Supabase SQL Editor, and restart the dev server.
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (recoveryTokens) {
+    return (
+      <div className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-10">
+        <div className="mx-auto max-w-md">
+          <p className="text-[11px] font-semibold tracking-micro uppercase text-forest">
+            Account Recovery · /admin
+          </p>
+          <h1 className="mt-2 font-serif text-3xl font-bold text-ink sm:text-4xl">
+            Set New Password
+          </h1>
+          <form
+            onSubmit={completePasswordRecovery}
+            className="mt-6 grid gap-4 border border-rule bg-paper p-6"
+          >
+            <div>
+              <label
+                htmlFor="new-pw"
+                className="mb-1 block text-xs font-semibold tracking-micro uppercase text-charcoal"
+              >
+                New Password
+              </label>
+              <input
+                id="new-pw"
+                name="newPassword"
+                type="password"
+                minLength={8}
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+                className={fieldCls}
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="confirm-pw"
+                className="mb-1 block text-xs font-semibold tracking-micro uppercase text-charcoal"
+              >
+                Confirm New Password
+              </label>
+              <input
+                id="confirm-pw"
+                name="confirmPassword"
+                type="password"
+                minLength={8}
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+                className={fieldCls}
+              />
+            </div>
+            <button
+              disabled={signingIn}
+              className="min-h-[44px] bg-ink px-6 py-3 text-xs font-semibold tracking-micro uppercase text-paper transition-colors hover:bg-forest disabled:opacity-60"
+            >
+              {signingIn ? 'Updating Password…' : 'Update Password & Sign In'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRecoveryTokens(null);
+                setNewPassword('');
+                setConfirmPassword('');
+                setNotice(null);
+                check();
+              }}
+              className="text-left text-xs font-semibold tracking-micro uppercase text-muted hover:text-ink"
+            >
+              ← Back to Sign In
+            </button>
+            {notice && (
+              <p role="alert" className={`text-xs ${notice.ok ? 'text-forest' : 'text-red-700'}`}>
+                {notice.text}
+              </p>
+            )}
+          </form>
         </div>
       </div>
     );

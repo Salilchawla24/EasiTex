@@ -34,6 +34,20 @@ export const resetPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(254),
 });
 
+export const completeRecoverySchema = z
+  .object({
+    accessToken: z.string().trim().min(10).max(4096).optional(),
+    refreshToken: z.string().trim().min(4).max(4096).optional(),
+    tokenHash: z.string().trim().min(10).max(512).optional(),
+    newPassword: z
+      .string()
+      .min(8, 'New password must be at least 8 characters.')
+      .max(256, 'Password is too long.'),
+  })
+  .refine((v) => Boolean(v.accessToken || v.tokenHash), {
+    message: 'Password recovery token is missing or expired.',
+  });
+
 export const sustainabilityInputSchema = z
   .object({
     skuName: z.string().trim().max(120).optional().default(''),

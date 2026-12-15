@@ -116,7 +116,7 @@ const httpUrlSchema = z
   .string()
   .trim()
   .min(8)
-  .max(500)
+  .max(2048)
   .refine((raw) => {
     try {
       const u = new URL(raw);

@@ -246,6 +246,9 @@ export async function middleware(req: NextRequest) {
     if (sessionCheck.status !== 'ok') {
       const targetPath = sessionCheck.status === 'forbidden' ? '/forbidden' : '/admin/login';
       const redirectUrl = new URL(targetPath, req.url);
+      if (targetPath === '/admin/login' && req.nextUrl.search) {
+        redirectUrl.search = req.nextUrl.search;
+      }
       const res = NextResponse.redirect(redirectUrl);
       res.headers.set('Content-Type', 'text/html; charset=utf-8');
       res.headers.set('Cache-Control', 'no-store, max-age=0');

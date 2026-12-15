@@ -76,5 +76,14 @@ export function jsonError(
   status = 400,
   headers?: Record<string, string>,
 ): NextResponse {
-  return NextResponse.json({ ok: false, error: message }, { status, headers });
+  return NextResponse.json(
+    { ok: false, error: message },
+    {
+      status,
+      headers: {
+        'X-Content-Type-Options': 'nosniff',
+        ...headers,
+      },
+    },
+  );
 }

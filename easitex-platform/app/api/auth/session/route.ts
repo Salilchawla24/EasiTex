@@ -13,18 +13,22 @@ import { checkRateLimit, getClientIp, tooManyRequestsResponse } from '@/lib/rate
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const corsHeaders = getCorsHeaders(req, 'GET, OPTIONS', true);
+  const headers = {
+    ...getCorsHeaders(req, 'GET, OPTIONS', true),
+    'Cache-Control': 'no-store, max-age=0',
+    'X-Content-Type-Options': 'nosniff',
+  };
   const ip = getClientIp(req);
   const limit = checkRateLimit(`auth-session:${ip}`, { limit: 60, windowMs: 60 * 1000 });
   if (!limit.allowed) {
-    return tooManyRequestsResponse(limit, corsHeaders);
+    return tooManyRequestsResponse(limit, headers);
   }
 
   const { url, anonKey } = readSupabaseEnv();
   if (!url || !anonKey) {
     return NextResponse.json(
       { ok: true, configured: false, authed: false, isAdmin: false },
-      { headers: corsHeaders },
+      { headers },
     );
   }
 
@@ -34,7 +38,7 @@ export async function GET(req: NextRequest) {
   if (!accessToken && !refreshToken) {
     return NextResponse.json(
       { ok: true, configured: true, authed: false, isAdmin: false },
-      { headers: corsHeaders },
+      { headers },
     );
   }
 
@@ -63,7 +67,7 @@ export async function GET(req: NextRequest) {
   if (!user || !activeToken) {
     const res = NextResponse.json(
       { ok: true, configured: true, authed: false, isAdmin: false },
-      { headers: corsHeaders },
+      { headers },
     );
     clearAdminAuthCookies(res);
     return res;
@@ -84,7 +88,7 @@ export async function GET(req: NextRequest) {
       isAdmin: Boolean(adminRow),
       user,
     },
-    { headers: corsHeaders },
+    { headers },
   );
 
   if (refreshedSession) {

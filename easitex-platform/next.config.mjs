@@ -1,15 +1,44 @@
-const isDev = process.env.NODE_ENV !== 'production';
+const isDev = process.env.NODE_ENV === 'development';
 
-// Next.js injects inline bootstrap scripts, so script-src needs 'unsafe-inline' unless
-// nonce-based CSP is used via middleware. All user-supplied HTML is sanitized before render.
+function getSupabaseOrigins() {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!raw || raw.includes('YOUR-PROJECT')) {
+    return { http: 'https://*.supabase.co', ws: 'wss://*.supabase.co' };
+  }
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+      return { http: 'https://*.supabase.co', ws: 'wss://*.supabase.co' };
+    }
+    const wsProto = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    return { http: u.origin, ws: `${wsProto}//${u.host}` };
+  } catch {
+    return { http: 'https://*.supabase.co', ws: 'wss://*.supabase.co' };
+  }
+}
+
+function getExtraImageOrigins() {
+  const raw = process.env.CSP_IMAGE_ORIGINS ?? '';
+  return raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i.test(entry));
+}
+
+const supabaseOrigins = getSupabaseOrigins();
+const extraImgOrigins = getExtraImageOrigins();
+const imgSources = ["'self'", 'data:', supabaseOrigins.http, ...extraImgOrigins].join(' ');
+
+// Next.js injects inline bootstrap scripts, so script-src keeps 'unsafe-inline' unless
+// dynamic nonce rendering is used. 'unsafe-eval' is restricted strictly to development HMR.
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
+  `img-src ${imgSources}`,
   "media-src 'self'",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  `connect-src 'self' ${supabaseOrigins.http} ${supabaseOrigins.ws}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

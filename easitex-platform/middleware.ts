@@ -192,7 +192,14 @@ export async function middleware(req: NextRequest) {
     if (origin && !isOriginAllowed(origin, req)) {
       return NextResponse.json(
         { ok: false, error: 'Cross-origin request blocked.' },
-        { status: 403, headers: { Vary: 'Origin' } },
+        {
+          status: 403,
+          headers: {
+            Vary: 'Origin',
+            'Cache-Control': 'no-store, max-age=0',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        },
       );
     }
   }
@@ -200,28 +207,33 @@ export async function middleware(req: NextRequest) {
   // Server-side verification for `/api/admin/*` routes.
   if (isProtectedAdminApi) {
     const cors = getCorsHeaders(req, 'GET, POST, PATCH, DELETE, OPTIONS', true);
+    const adminApiHeaders = {
+      ...cors,
+      'Cache-Control': 'no-store, max-age=0',
+      'X-Content-Type-Options': 'nosniff',
+    };
     const sessionCheck = await verifyAdminEdgeSession(req, true);
     if (sessionCheck.status === 'unconfigured') {
       return NextResponse.json(
         { ok: false, error: 'Authentication service is unavailable.' },
-        { status: 503, headers: cors },
+        { status: 503, headers: adminApiHeaders },
       );
     }
     if (sessionCheck.status === 'unauthenticated') {
       return NextResponse.json(
         { ok: false, error: 'Authentication required.' },
-        { status: 401, headers: cors },
+        { status: 401, headers: adminApiHeaders },
       );
     }
     if (sessionCheck.status === 'forbidden') {
       return NextResponse.json(
         { ok: false, error: 'Admin role required.' },
-        { status: 403, headers: cors },
+        { status: 403, headers: adminApiHeaders },
       );
     }
 
     const res = NextResponse.next();
-    for (const [k, v] of Object.entries(cors)) {
+    for (const [k, v] of Object.entries(adminApiHeaders)) {
       res.headers.set(k, v);
     }
     if (sessionCheck.refreshed) applyRefreshedCookies(res, sessionCheck.refreshed);
@@ -232,11 +244,19 @@ export async function middleware(req: NextRequest) {
   if (isProtectedAdminPage) {
     const sessionCheck = await verifyAdminEdgeSession(req, false);
     if (sessionCheck.status !== 'ok') {
-      const loginUrl = new URL('/admin/login', req.url);
-      return NextResponse.redirect(loginUrl);
+      const targetPath = sessionCheck.status === 'forbidden' ? '/forbidden' : '/admin/login';
+      const redirectUrl = new URL(targetPath, req.url);
+      const res = NextResponse.redirect(redirectUrl);
+      res.headers.set('Content-Type', 'text/html; charset=utf-8');
+      res.headers.set('Cache-Control', 'no-store, max-age=0');
+      res.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.headers.set('X-Content-Type-Options', 'nosniff');
+      return res;
     }
 
     const res = NextResponse.next();
+    res.headers.set('Cache-Control', 'no-store, max-age=0');
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     if (sessionCheck.refreshed) applyRefreshedCookies(res, sessionCheck.refreshed);
     return res;
   }

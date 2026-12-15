@@ -24,7 +24,7 @@ export default async function KnowledgeHubPage({
   ]);
   const rawQuery = typeof searchParams?.q === 'string' ? searchParams.q : '';
   const parsedQuery = searchQuerySchema.safeParse(rawQuery);
-  const initialQuery = parsedQuery.success ? parsedQuery.data : rawQuery.slice(0, 120);
+  const initialQuery = parsedQuery.success ? parsedQuery.data : '';
   const initialFeed =
     searchParams?.feed === 'owner' || searchParams?.feed === 'briefs'
       ? 'briefs'

@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server';
 import { SITE } from './site';
 
 function toOrigin(raw: string | undefined | null): string | null {
@@ -113,7 +114,10 @@ export function createCorsPreflightResponse(
 ): Response {
   const origin = req.headers.get('origin');
   if (origin && !isOriginAllowed(origin, req)) {
-    return new Response(null, { status: 403, headers: { Vary: 'Origin' } });
+    return NextResponse.json(
+      { ok: false, error: 'Cross-origin request blocked.' },
+      { status: 403, headers: { Vary: 'Origin', 'X-Content-Type-Options': 'nosniff' } },
+    );
   }
   return new Response(null, {
     status: 204,

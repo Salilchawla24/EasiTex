@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import WireImage from '@/components/WireImage';
 import { formatDate } from '@/lib/format';
 import { safeMediaUrl } from '@/lib/safe-url';
 import type { Article } from '@/lib/types';
@@ -21,12 +22,10 @@ export default function ArticleCard({
           href={articleHref}
           className="block aspect-[16/9] w-full overflow-hidden border-b border-rule bg-ivory"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <WireImage
             src={cover}
             alt={article.title}
             className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.01]"
-            referrerPolicy="no-referrer"
           />
         </Link>
       )}

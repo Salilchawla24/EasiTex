@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import ArticleCard from '@/components/ArticleCard';
 import SafeHtml from '@/components/SafeHtml';
 import ShareButton from '@/components/ShareButton';
+import WireImage from '@/components/WireImage';
 import { getArticleBySlug, getRelatedArticles } from '@/lib/articles';
 import { categoryToSlug } from '@/lib/categories';
 import { formatDate } from '@/lib/format';
@@ -99,12 +100,10 @@ export default async function ArticlePage({ params }: { params: { slug: string }
         {cover && (
           <figure className="mx-auto mb-10 max-w-4xl">
             <div className="aspect-[16/9] w-full overflow-hidden border border-rule bg-ivory">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <WireImage
                 src={cover}
                 alt={article.title}
                 className="h-full w-full object-cover"
-                referrerPolicy="no-referrer"
               />
             </div>
             <figcaption className="mt-2.5 text-xs text-muted">

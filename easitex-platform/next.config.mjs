@@ -27,7 +27,13 @@ function getExtraImageOrigins() {
 
 const supabaseOrigins = getSupabaseOrigins();
 const extraImgOrigins = getExtraImageOrigins();
-const imgSources = ["'self'", 'data:', supabaseOrigins.http, ...extraImgOrigins].join(' ');
+const imgSources = [
+  "'self'",
+  'data:',
+  supabaseOrigins.http,
+  'https://media.licdn.com',
+  ...extraImgOrigins,
+].join(' ');
 
 // Next.js injects inline bootstrap scripts, so script-src keeps 'unsafe-inline' unless
 // dynamic nonce rendering is used. 'unsafe-eval' is restricted strictly to development HMR.

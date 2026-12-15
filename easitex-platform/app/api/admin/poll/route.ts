@@ -2,7 +2,7 @@ import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminRequest, setAdminAuthCookies } from '@/lib/admin-auth';
 import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
-import { getCorsHeaders } from '@/lib/cors';
+import { createCorsPreflightResponse, getCorsHeaders } from '@/lib/cors';
 import { checkRateLimit, getClientIp, tooManyRequestsResponse } from '@/lib/rate-limit';
 import { pollDeleteSchema, pollInputSchema, pollPatchSchema } from '@/lib/schemas';
 import { getAdminServiceClient } from '@/lib/supabase';
@@ -10,10 +10,7 @@ import { getAdminServiceClient } from '@/lib/supabase';
 export const dynamic = 'force-dynamic';
 
 export async function OPTIONS(req: NextRequest) {
-  return new NextResponse(null, {
-    status: 204,
-    headers: getCorsHeaders(req, 'POST, PATCH, DELETE, OPTIONS', true),
-  });
+  return createCorsPreflightResponse(req, 'POST, PATCH, DELETE, OPTIONS', true);
 }
 
 /** Publishes a fresh 4-option active poll (deactivating any previous active poll). */

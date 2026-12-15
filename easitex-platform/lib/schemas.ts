@@ -10,7 +10,10 @@ export const slugSchema = z
   .max(120)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Invalid slug format.');
 
-export const searchQuerySchema = z.string().trim().max(120).default('');
+export const searchQuerySchema = z
+  .string()
+  .transform((v) => v.replace(/[\u0000-\u001f\u007f]+/g, '').trim().slice(0, 120))
+  .default('');
 
 export const inquirySchema = z.object({
   email: z

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { readBoundedJson } from '@/lib/api-error';
-import { getCorsHeaders } from '@/lib/cors';
+import { createCorsPreflightResponse, getCorsHeaders } from '@/lib/cors';
 import {
   checkRateLimit,
   getClientIp,
@@ -31,10 +31,7 @@ const whatsappEnquirySchema = z
   .strict();
 
 export async function OPTIONS(req: NextRequest) {
-  return new NextResponse(null, {
-    status: 204,
-    headers: getCorsHeaders(req, 'POST, OPTIONS'),
-  });
+  return createCorsPreflightResponse(req, 'POST, OPTIONS');
 }
 
 export async function POST(req: NextRequest) {

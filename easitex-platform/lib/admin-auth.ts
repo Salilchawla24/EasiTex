@@ -85,6 +85,11 @@ export type AdminAuthResult =
   | { ok: true; userClient: SupabaseClient; userId: string; refreshedSession?: Session }
   | { ok: false; response: NextResponse };
 
+const NO_STORE_API_HEADERS = {
+  'Cache-Control': 'no-store, max-age=0',
+  'X-Content-Type-Options': 'nosniff',
+};
+
 /**
  * Verifies Admin session from HttpOnly cookie (preferred) or Bearer JWT header,
  * refreshing via HttpOnly refresh cookie if needed, and confirms `public.admins` membership.
@@ -96,7 +101,7 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
       ok: false,
       response: NextResponse.json(
         { ok: false, error: 'Authentication service is not configured.' },
-        { status: 503 },
+        { status: 503, headers: NO_STORE_API_HEADERS },
       ),
     };
   }
@@ -114,7 +119,7 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
       ok: false,
       response: NextResponse.json(
         { ok: false, error: 'Authentication required.' },
-        { status: 401 },
+        { status: 401, headers: NO_STORE_API_HEADERS },
       ),
     };
   }
@@ -151,7 +156,7 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
   if (!userClient || !userId) {
     const res = NextResponse.json(
       { ok: false, error: 'Invalid or expired session.' },
-      { status: 401 },
+      { status: 401, headers: NO_STORE_API_HEADERS },
     );
     if (!bearerToken) clearAdminAuthCookies(res);
     return { ok: false, response: res };
@@ -166,7 +171,10 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminAuthRe
   if (!adminRow) {
     return {
       ok: false,
-      response: NextResponse.json({ ok: false, error: 'Admin role required.' }, { status: 403 }),
+      response: NextResponse.json(
+        { ok: false, error: 'Admin role required.' },
+        { status: 403, headers: NO_STORE_API_HEADERS },
+      ),
     };
   }
 

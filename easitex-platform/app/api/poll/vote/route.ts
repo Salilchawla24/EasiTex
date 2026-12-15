@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
-import { getCorsHeaders } from '@/lib/cors';
+import { createCorsPreflightResponse, getCorsHeaders } from '@/lib/cors';
 import { DEFAULT_FALLBACK_POLL } from '@/lib/polls';
 import {
   checkSlidingRateLimit,
@@ -90,10 +90,7 @@ function isDuplicateVoteError(error: { code?: string; message?: string; details?
 }
 
 export async function OPTIONS(req: NextRequest) {
-  return new NextResponse(null, {
-    status: 204,
-    headers: getCorsHeaders(req, 'POST, OPTIONS'),
-  });
+  return createCorsPreflightResponse(req, 'POST, OPTIONS');
 }
 
 export async function POST(req: NextRequest) {

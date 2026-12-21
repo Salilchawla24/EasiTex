@@ -98,9 +98,6 @@ export default function EasitexPortal3DCard() {
                   <div className="mt-4 rounded-xl border border-rule bg-ivory p-5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-serif text-lg font-bold text-ink">EasiTex</span>
-                      <span className="rounded-full bg-sage/60 px-2.5 py-0.5 text-[10px] font-bold tracking-micro uppercase text-forest">
-                        Since 1989 Heritage
-                      </span>
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-charcoal">
                       AI-powered sustainability intelligence &amp; trade blueprint for textile manufacturers, apparel brands, and sourcing leaders.

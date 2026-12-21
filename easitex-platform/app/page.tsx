@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import DppPassportPreview from '@/components/DppPassportPreview';
 import DualNewsStream from '@/components/DualNewsStream';
+import EasitexPortal3DCard from '@/components/EasitexPortal3DCard';
 import FaqAccordion from '@/components/FaqAccordion';
 import HomeHeroShowcase, { type HeroNewsSlide } from '@/components/HomeHeroShowcase';
 import LeadershipSection from '@/components/LeadershipSection';
@@ -462,8 +463,11 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 6. THE PEOPLE BEHIND EASITEX (#FFFFFF) */}
-      <LeadershipSection surface="paper" />
+      {/* 6. 3D COMPANION PORTAL SHOWCASE (easitex.netlify.app) */}
+      <EasitexPortal3DCard />
+
+      {/* 7. THE PEOPLE BEHIND EASITEX (#FAF9F5) */}
+      <LeadershipSection surface="ivory" borderClass="border-t border-rule" />
     </>
   );
 }

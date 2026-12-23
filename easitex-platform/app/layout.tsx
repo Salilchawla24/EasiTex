@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
 import { Suspense } from 'react';
 import './globals.css';
+import EasitexChatbot from '@/components/EasitexChatbot';
 import Footer from '@/components/Footer';
 import Navbar from '@/components/Navbar';
 import NavigationProgress from '@/components/NavigationProgress';
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
+        <EasitexChatbot />
       </body>
     </html>
   );

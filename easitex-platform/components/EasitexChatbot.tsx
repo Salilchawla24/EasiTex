@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { useVoiceToText } from '@/lib/use-voice-to-text';
 
 type ChatMessage = {
   id: string;
@@ -196,7 +197,36 @@ export default function EasitexChatbot() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const {
+    isSupported: isVoiceSupported,
+    isListening,
+    isTranscribing,
+    voiceError,
+    clearVoiceError,
+    stopListening,
+    cancelListening,
+    toggleListening,
+  } = useVoiceToText({
+    onTranscriptChange: (nextText) => {
+      setInputValue(nextText);
+    },
+    maxLength: 2000,
+    disabled: isLoading || !isOpen,
+  });
+
   const hasUserMessages = messages.some((m) => m.role === 'user');
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextHeight = Math.min(el.scrollHeight, 96);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 96 ? 'auto' : 'hidden';
+    if (isListening) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [inputValue, isListening]);
 
   useEffect(() => {
     if (isOpen) {
@@ -216,6 +246,11 @@ export default function EasitexChatbot() {
   async function sendMessage(rawText: string) {
     const trimmed = rawText.trim();
     if (!trimmed || isLoading) return;
+
+    if (isListening) {
+      cancelListening();
+    }
+    clearVoiceError();
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -353,6 +388,10 @@ export default function EasitexChatbot() {
 
   function handleReset() {
     if (isLoading) return;
+    if (isListening) {
+      cancelListening();
+    }
+    clearVoiceError();
     setMessages([WELCOME_MESSAGE]);
     setInputValue('');
   }
@@ -501,19 +540,146 @@ export default function EasitexChatbot() {
           }}
           className="border-t border-rule bg-paper px-3.5 py-2.5 shrink-0"
         >
-          <div className="flex items-end gap-2">
+          {isListening && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mb-2 flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50/90 px-3 py-1 text-[11px] font-medium text-red-800"
+            >
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-red-600" />
+              </span>
+              Listening… speak your question
+            </div>
+          )}
+
+          {!isListening && isTranscribing && (
+            <div
+              role="progressbar"
+              aria-label="Transcribing voice"
+              aria-busy="true"
+              className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-newsprint"
+            >
+              <div className="voice-loading-bar h-full w-1/3 rounded-full bg-forest" />
+            </div>
+          )}
+
+          {!isListening && !isTranscribing && voiceError && (
+            <div
+              role="alert"
+              className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900"
+            >
+              <span>{voiceError}</span>
+              <button
+                type="button"
+                onClick={clearVoiceError}
+                aria-label="Dismiss voice notice"
+                className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 hover:text-amber-950"
+              >
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-end gap-1.5">
             <textarea
               ref={inputRef}
               rows={1}
               value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
+              onChange={(e) => {
+                if (isListening) {
+                  stopListening();
+                }
+                if (voiceError) {
+                  clearVoiceError();
+                }
+                setInputValue(e.target.value);
+              }}
               onKeyDown={handleKeyDown}
-              placeholder="Ask about EU rules, DPP, certifications..."
+              placeholder={
+                isListening
+                  ? 'Listening… speak now'
+                  : isTranscribing
+                    ? 'Transcribing…'
+                    : 'Ask about EU rules, DPP...'
+              }
               maxLength={2000}
-              disabled={isLoading}
+              disabled={isLoading || isTranscribing}
               aria-label="Message EasiTex Assistant"
-              className="flex-1 resize-none rounded-full border border-rule bg-ivory px-4 py-2 text-base sm:text-sm text-ink placeholder:text-muted/70 focus:border-forest focus:outline-none disabled:opacity-60 max-h-24 overflow-y-auto"
+              className={`flex-1 resize-none rounded-2xl border bg-ivory px-3.5 py-2 text-base sm:text-sm leading-5 text-ink placeholder:text-muted/70 focus:outline-none disabled:opacity-60 min-h-[38px] max-h-24 transition-colors ${
+                isListening
+                  ? 'border-red-300 ring-1 ring-red-200 focus:border-red-400'
+                  : 'border-rule focus:border-forest'
+              }`}
             />
+            <button
+              type="button"
+              onClick={() => toggleListening(inputValue)}
+              disabled={isLoading || isTranscribing}
+              aria-pressed={isListening}
+              aria-label={
+                isListening
+                  ? 'Stop voice input'
+                  : isVoiceSupported
+                    ? 'Start voice input'
+                    : 'Voice input unavailable'
+              }
+              title={
+                isListening
+                  ? 'Stop listening'
+                  : isVoiceSupported
+                    ? 'Speak your question'
+                    : 'Voice input is not supported in this browser'
+              }
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                isListening
+                  ? 'border-red-600 bg-red-600 text-white shadow-sm hover:bg-red-700'
+                  : isVoiceSupported
+                    ? 'border-rule bg-ivory text-charcoal hover:border-forest hover:bg-sagemist/60 hover:text-forest'
+                    : 'border-rule bg-newsprint text-muted/60 hover:border-rule hover:text-muted'
+              }`}
+            >
+              {isListening ? (
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <rect x="6" y="6" width="12" height="12" rx="2.5" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M19 10v2a7 7 0 01-14 0v-2"
+                  />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 19v4M8 23h8" />
+                </svg>
+              )}
+            </button>
             <button
               type="submit"
               disabled={!inputValue.trim() || isLoading}

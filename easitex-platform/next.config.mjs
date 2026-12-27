@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 const isDev = process.env.NODE_ENV === 'development';
 
 function getSupabaseOrigins() {
@@ -39,12 +41,13 @@ const imgSources = [
 // dynamic nonce rendering is used. 'unsafe-eval' is restricted strictly to development HMR.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src ${imgSources}`,
   "media-src 'self'",
   "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigins.http} ${supabaseOrigins.ws}`,
+  `connect-src 'self' ${supabaseOrigins.http} ${supabaseOrigins.ws} https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net`,
+  "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -57,7 +60,7 @@ const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' },
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
@@ -69,7 +72,30 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   experimental: {
-    serverComponentsExternalPackages: ['fast-xml-parser'],
+    serverComponentsExternalPackages: ['fast-xml-parser', 'sharp', 'onnxruntime-node'],
+  },
+  webpack: (config, { isServer }) => {
+    if (isServer) {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        '@huggingface/transformers': false,
+      };
+    } else {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        sharp: false,
+        'onnxruntime-node': false,
+        'onnxruntime-web/webgpu': path.resolve(
+          process.cwd(),
+          'node_modules/onnxruntime-web/dist/ort.webgpu.min.js'
+        ),
+        '@huggingface/transformers': path.resolve(
+          process.cwd(),
+          'node_modules/@huggingface/transformers/dist/transformers.web.js'
+        ),
+      };
+    }
+    return config;
   },
   async headers() {
     return [

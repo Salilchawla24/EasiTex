@@ -230,6 +230,200 @@ test.describe('2. Interactive Flows & Forms', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test('AI chatbot voice-to-text mic transcribes speech and handles unsupported browsers', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors } = attachErrorListeners(page);
+
+    // 1. Mock SpeechRecognition before page scripts run
+    await page.addInitScript(() => {
+      class MockSpeechRecognition {
+        continuous = false;
+        interimResults = false;
+        lang = 'en-US';
+        maxAlternatives = 1;
+        onstart: ((ev: Event) => void) | null = null;
+        onend: ((ev: Event) => void) | null = null;
+        onerror: ((ev: Event) => void) | null = null;
+        onresult: ((ev: unknown) => void) | null = null;
+
+        start() {
+          this.onstart?.(new Event('start'));
+          setTimeout(() => {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [
+                Object.assign([{ transcript: 'What is DPP', confidence: 0.9 }], {
+                  isFinal: false,
+                  length: 1,
+                }),
+              ],
+            });
+          }, 40);
+          setTimeout(() => {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [
+                Object.assign([{ transcript: 'What is DPP compliance', confidence: 0.98 }], {
+                  isFinal: true,
+                  length: 1,
+                }),
+              ],
+            });
+          }, 80);
+        }
+
+        stop() {
+          this.onend?.(new Event('end'));
+        }
+
+        abort() {
+          this.onend?.(new Event('end'));
+        }
+      }
+
+      (window as unknown as Record<string, unknown>).SpeechRecognition = MockSpeechRecognition;
+    });
+
+    const homeResponse = await page.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(homeResponse?.headers()['permissions-policy'] ?? '').toContain('microphone=(self)');
+    await page.getByRole('button', { name: 'Open EasiTex Assistant' }).click();
+
+    const chatDialog = page.getByRole('dialog', { name: 'EasiTex Assistant' });
+    await expect(chatDialog).toBeVisible();
+
+    const input = chatDialog.getByLabel('Message EasiTex Assistant');
+    await input.fill('Explain:');
+
+    const micBtn = chatDialog.getByRole('button', { name: 'Start voice input' });
+    await expect(micBtn).toBeVisible();
+    await micBtn.click();
+
+    await expect(chatDialog.getByText(/Listening… speak your question/i)).toBeVisible();
+    await expect(chatDialog.getByRole('button', { name: 'Done' })).toHaveCount(0);
+    await expect(input).toHaveValue('Explain: What is DPP compliance');
+
+    await chatDialog.getByRole('button', { name: 'Stop voice input' }).click();
+    await expect(chatDialog.getByRole('button', { name: 'Start voice input' })).toBeVisible();
+    await expect(input).toHaveValue('Explain: What is DPP compliance');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('AI chatbot falls back to MediaRecorder + local Whisper when SpeechRecognition hits network error', async ({
+    page,
+  }) => {
+    const { pageErrors } = attachErrorListeners(page);
+
+    // Block external model network calls so the test runs deterministically offline.
+    await page.route('https://huggingface.co/**', (route) => route.abort());
+    await page.route('https://cdn.jsdelivr.net/**', (route) => route.abort());
+
+    await page.addInitScript(() => {
+      class FailingNetworkSpeechRecognition {
+        continuous = false;
+        interimResults = false;
+        lang = 'en-US';
+        maxAlternatives = 1;
+        onstart: ((ev: Event) => void) | null = null;
+        onend: ((ev: Event) => void) | null = null;
+        onerror: ((ev: { error: string }) => void) | null = null;
+        onresult: ((ev: unknown) => void) | null = null;
+
+        start() {
+          this.onstart?.(new Event('start'));
+          setTimeout(() => {
+            this.onerror?.({ error: 'network' });
+            this.onend?.(new Event('end'));
+          }, 30);
+        }
+        stop() {}
+        abort() {}
+      }
+
+      class MockMediaRecorder {
+        static isTypeSupported() {
+          return true;
+        }
+        state = 'inactive';
+        mimeType = 'audio/webm';
+        ondataavailable: ((ev: { data: Blob }) => void) | null = null;
+        onstop: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+
+        start() {
+          this.state = 'recording';
+        }
+        stop() {
+          this.state = 'inactive';
+          this.ondataavailable?.({ data: new Blob(['mock-audio'], { type: 'audio/webm' }) });
+          this.onstop?.();
+        }
+      }
+
+      (window as unknown as Record<string, unknown>).SpeechRecognition =
+        FailingNetworkSpeechRecognition;
+      (window as unknown as Record<string, unknown>).MediaRecorder = MockMediaRecorder;
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: async () => ({
+            getTracks: () => [{ stop: () => {} }],
+          }),
+        },
+      });
+    });
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Open EasiTex Assistant' }).click();
+
+    const chatDialog = page.getByRole('dialog', { name: 'EasiTex Assistant' });
+    await chatDialog.getByRole('button', { name: 'Start voice input' }).click();
+
+    // Remains in listening state after automatic fallback without showing SpeechRecognition network error
+    await expect(chatDialog.getByText(/Listening… speak your question/i)).toBeVisible();
+    await page.waitForTimeout(100);
+    await expect(chatDialog.getByText(/Listening… speak your question/i)).toBeVisible();
+    await expect(chatDialog.getByRole('alert')).toBeHidden();
+
+    // Stopping triggers local Whisper pipeline and cleanly surfaces any offline download error
+    await chatDialog.getByRole('button', { name: 'Stop voice input' }).click();
+    await expect(chatDialog.getByRole('alert')).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('AI chatbot shows clear notice when browser lacks speech and recording support', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors } = attachErrorListeners(page);
+
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).SpeechRecognition;
+      delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+      delete (window as unknown as Record<string, unknown>).MediaRecorder;
+    });
+
+    const homeResponse = await page.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(homeResponse?.headers()['permissions-policy'] ?? '').toContain('microphone=(self)');
+    await page.getByRole('button', { name: 'Open EasiTex Assistant' }).click();
+
+    const chatDialog = page.getByRole('dialog', { name: 'EasiTex Assistant' });
+    const unavailableBtn = chatDialog.getByRole('button', { name: 'Voice input unavailable' });
+    await expect(unavailableBtn).toBeVisible();
+    await unavailableBtn.click();
+
+    await expect(chatDialog.getByRole('alert')).toContainText(
+      /Voice input requires Chrome, Edge, Firefox, or Safari/i,
+    );
+    await chatDialog.getByRole('button', { name: 'Dismiss voice notice' }).click();
+    await expect(chatDialog.getByRole('alert')).toBeHidden();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('Admin access control: /admin redirects unauthenticated users and /admin/login rejects invalid credentials', async ({
     page,
   }) => {

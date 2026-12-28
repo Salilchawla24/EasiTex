@@ -34,6 +34,7 @@ const imgSources = [
   'data:',
   supabaseOrigins.http,
   'https://media.licdn.com',
+  'https://i.ytimg.com',
   ...extraImgOrigins,
 ].join(' ');
 
@@ -45,6 +46,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   `img-src ${imgSources}`,
   "media-src 'self'",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
   "font-src 'self' data:",
   `connect-src 'self' ${supabaseOrigins.http} ${supabaseOrigins.ws} https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net`,
   "worker-src 'self' blob:",

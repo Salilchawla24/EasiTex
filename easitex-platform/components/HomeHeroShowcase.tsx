@@ -176,9 +176,12 @@ export default function HomeHeroShowcase({
                 </Link>
 
                 <WatchDemoButton
-                  label="Watch Product Demo"
+                  label="Tutorial Video"
                   variant="outline"
-                  className="!min-h-[40px] !px-4 !py-2 !text-[11px]"
+                  youtubeVideoId="rW5bm285O6w"
+                  modalEyebrow="EasiTex Platform Walkthrough"
+                  modalTitle="Tutorial Video"
+                  className="!min-h-[40px] !gap-2 !px-4 !py-2 !text-[11px]"
                 />
               </div>
             </div>

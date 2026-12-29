@@ -125,13 +125,25 @@ create policy "admins delete easitex_posts" on public.easitex_posts
 -- ── Subscribers (email briefing subscriptions) ─────────────────────────
 create table if not exists public.subscribers (
   id uuid primary key default gen_random_uuid(),
-  email text not null check (
+  email text not null unique check (
     char_length(email) between 5 and 254
     and email ~* '^[^\s@]+@[^\s@]+\.[^\s@]{2,}$'
   ),
-  source text not null default 'footer' check (source in ('web', 'footer', 'newsletter', 'api')),
+  source text not null default 'homepage_top' check (source in ('homepage_top', 'homepage', 'web', 'footer', 'newsletter', 'api')),
+  status text not null default 'active' check (status in ('active', 'unsubscribed')),
   created_at timestamptz not null default now()
 );
+
+-- Safe idempotent column & constraint alignment for existing databases
+alter table public.subscribers
+  add column if not exists status text not null default 'active';
+alter table public.subscribers
+  alter column source set default 'homepage_top';
+alter table public.subscribers
+  drop constraint if exists subscribers_source_check;
+alter table public.subscribers
+  add constraint subscribers_source_check
+  check (source in ('homepage_top', 'homepage', 'web', 'footer', 'newsletter', 'api'));
 
 create unique index if not exists subscribers_email_uq
   on public.subscribers (lower(email));

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
+import NewsletterSubscribe from '@/components/NewsletterSubscribe';
 import PopularPoll from '@/components/PopularPoll';
 import WatchDemoButton from '@/components/WatchDemoButton';
 import type { PollRecord } from '@/lib/types';
@@ -409,6 +410,9 @@ export default function HomeHeroShowcase({
                 })}
               </div>
             </div>
+
+            {/* Compact Newsletter Subscribe Bar under Featured News */}
+            <NewsletterSubscribe />
           </div>
         </div>
       </div>

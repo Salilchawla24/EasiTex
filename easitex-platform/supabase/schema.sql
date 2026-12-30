@@ -131,12 +131,15 @@ create table if not exists public.subscribers (
   ),
   source text not null default 'homepage_top' check (source in ('homepage_top', 'homepage', 'web', 'footer', 'newsletter', 'api')),
   status text not null default 'active' check (status in ('active', 'unsubscribed')),
+  unsubscribe_token uuid not null unique default gen_random_uuid(),
   created_at timestamptz not null default now()
 );
 
 -- Safe idempotent column & constraint alignment for existing databases
 alter table public.subscribers
   add column if not exists status text not null default 'active';
+alter table public.subscribers
+  add column if not exists unsubscribe_token uuid not null default gen_random_uuid();
 alter table public.subscribers
   alter column source set default 'homepage_top';
 alter table public.subscribers
@@ -147,6 +150,8 @@ alter table public.subscribers
 
 create unique index if not exists subscribers_email_uq
   on public.subscribers (lower(email));
+create unique index if not exists subscribers_unsubscribe_token_uq
+  on public.subscribers (unsubscribe_token);
 
 alter table public.subscribers enable row level security;
 revoke all on public.subscribers from anon;
@@ -163,6 +168,28 @@ create policy "admins read subscribers" on public.subscribers
 drop policy if exists "admins delete subscribers" on public.subscribers;
 create policy "admins delete subscribers" on public.subscribers
   for delete to authenticated using (public.is_admin());
+
+-- ── Newsletter Logs (deduplication & delivery audit) ───────────────────
+create table if not exists public.newsletter_logs (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type in ('digest_3day', 'instant_alert')),
+  article_ids text[] not null default '{}',
+  sent_count integer not null default 0 check (sent_count >= 0),
+  sent_at timestamptz not null default now()
+);
+
+create index if not exists newsletter_logs_type_sent_at_idx
+  on public.newsletter_logs (type, sent_at desc);
+
+alter table public.newsletter_logs enable row level security;
+revoke all on public.newsletter_logs from anon;
+revoke all on public.newsletter_logs from authenticated;
+grant select on public.newsletter_logs to authenticated;
+grant all on public.newsletter_logs to service_role;
+
+drop policy if exists "admins read newsletter_logs" on public.newsletter_logs;
+create policy "admins read newsletter_logs" on public.newsletter_logs
+  for select to authenticated using (public.is_admin());
 
 -- ── External News Wire (Curated Aggregator Metadata Only) ──────────────
 create table if not exists public.external_news (

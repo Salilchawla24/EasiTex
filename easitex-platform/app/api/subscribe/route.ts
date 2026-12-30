@@ -98,6 +98,29 @@ export async function POST(req: NextRequest) {
     }
 
     if (error?.code === '23505') {
+      // Reactivate if this subscriber previously unsubscribed; otherwise return friendly duplicate message.
+      const { data: existing } = await sb
+        .from('subscribers')
+        .select('id, status')
+        .eq('email', normalizedEmail)
+        .maybeSingle();
+
+      if (existing && (existing as { status?: string }).status === 'unsubscribed') {
+        const { error: reactivateError } = await sb
+          .from('subscribers')
+          .update({ status: 'active', source })
+          .eq('id', (existing as { id: string }).id);
+        if (!reactivateError) {
+          return NextResponse.json(
+            {
+              ok: true,
+              message: 'Welcome back! Your EasiTex newsletter subscription is active again.',
+            },
+            { status: 201, headers: responseHeaders }
+          );
+        }
+      }
+
       return NextResponse.json(
         {
           ok: false,

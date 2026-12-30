@@ -4,7 +4,9 @@ import { requireAdminRequest, setAdminAuthCookies } from '@/lib/admin-auth';
 import { jsonError, readBoundedJson, safeErrorMessage } from '@/lib/api-error';
 import { getCorsHeaders } from '@/lib/cors';
 import { checkRateLimit, getClientIp, tooManyRequestsResponse } from '@/lib/rate-limit';
+import { sendInstantAlertForPost } from '@/lib/newsletter';
 import { articleInputSchema, articlePatchSchema, uuidSchema } from '@/lib/schemas';
+import { getAdminServiceClient } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,9 +55,9 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const { error } = data.id
-      ? await auth.userClient.from('easitex_posts').update(payload).eq('id', data.id)
-      : await auth.userClient.from('easitex_posts').insert(payload);
+    const { data: savedRow, error } = data.id
+      ? await auth.userClient.from('easitex_posts').update(payload).eq('id', data.id).select('id').maybeSingle()
+      : await auth.userClient.from('easitex_posts').insert(payload).select('id').maybeSingle();
 
     if (error) {
       if (error.code === '23505') {
@@ -65,7 +67,18 @@ export async function POST(req: NextRequest) {
     }
 
     await revalidateEditorialPaths(payload.slug);
-    const res = NextResponse.json({ ok: true, slug: payload.slug }, { headers: corsHeaders });
+
+    if (payload.published && savedRow?.id) {
+      const sb = getAdminServiceClient();
+      if (sb) {
+        await sendInstantAlertForPost(sb, savedRow.id).catch(() => null);
+      }
+    }
+
+    const res = NextResponse.json(
+      { ok: true, id: savedRow?.id ?? data.id ?? null, slug: payload.slug },
+      { headers: corsHeaders },
+    );
     if (auth.refreshedSession) setAdminAuthCookies(res, auth.refreshedSession);
     return res;
   } catch (err) {
@@ -110,6 +123,14 @@ export async function PATCH(req: NextRequest) {
     }
 
     await revalidateEditorialPaths(updated?.slug);
+
+    if (parsed.data.published === true) {
+      const sb = getAdminServiceClient();
+      if (sb) {
+        await sendInstantAlertForPost(sb, parsed.data.id).catch(() => null);
+      }
+    }
+
     const res = NextResponse.json({ ok: true }, { headers: corsHeaders });
     if (auth.refreshedSession) setAdminAuthCookies(res, auth.refreshedSession);
     return res;

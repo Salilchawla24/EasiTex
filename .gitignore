@@ -1,0 +1,22 @@
+# Secrets & environment files across the repo
+.env*
+!.env.example
+*.pem
+*.key
+*.cert
+*.p12
+
+# Deployment & tooling
+.vercel
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

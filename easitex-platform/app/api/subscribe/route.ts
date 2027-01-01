@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { jsonError, readBoundedJson } from '@/lib/api-error';
 import { createCorsPreflightResponse, getCorsHeaders } from '@/lib/cors';
+import { sendSubscriptionConfirmationEmail } from '@/lib/newsletter';
 import {
   checkSlidingRateLimit,
   getClientIp,
@@ -82,26 +83,31 @@ export async function POST(req: NextRequest) {
   const source = parsed.data.source;
 
   try {
-    let { error } = await sb.from('subscribers').insert({
-      email: normalizedEmail,
-      source,
-      status: 'active',
-    });
+    let { data: insertedRow, error } = await sb
+      .from('subscribers')
+      .insert({
+        email: normalizedEmail,
+        source,
+        status: 'active',
+      })
+      .select('unsubscribe_token')
+      .maybeSingle();
 
-    // Backward compatibility if database hasn't added the status column or 'homepage_top' source constraint yet.
+    // Backward compatibility if database hasn't added the status/unsubscribe_token column or 'homepage_top' source constraint yet.
     if (error && (error.code === '42703' || error.code === '23514')) {
       const retry = await sb.from('subscribers').insert({
         email: normalizedEmail,
         source: source === 'footer' ? 'footer' : 'newsletter',
       });
       error = retry.error;
+      insertedRow = null;
     }
 
     if (error?.code === '23505') {
       // Reactivate if this subscriber previously unsubscribed; otherwise return friendly duplicate message.
       const { data: existing } = await sb
         .from('subscribers')
-        .select('id, status')
+        .select('id, status, unsubscribe_token')
         .eq('email', normalizedEmail)
         .maybeSingle();
 
@@ -111,6 +117,12 @@ export async function POST(req: NextRequest) {
           .update({ status: 'active', source })
           .eq('id', (existing as { id: string }).id);
         if (!reactivateError) {
+          await sendSubscriptionConfirmationEmail({
+            email: normalizedEmail,
+            unsubscribeToken:
+              (existing as { unsubscribe_token?: string | null }).unsubscribe_token ?? null,
+            isReactivation: true,
+          });
           return NextResponse.json(
             {
               ok: true,
@@ -139,6 +151,12 @@ export async function POST(req: NextRequest) {
         responseHeaders
       );
     }
+
+    await sendSubscriptionConfirmationEmail({
+      email: normalizedEmail,
+      unsubscribeToken:
+        (insertedRow as { unsubscribe_token?: string | null } | null)?.unsubscribe_token ?? null,
+    });
 
     return NextResponse.json(
       {

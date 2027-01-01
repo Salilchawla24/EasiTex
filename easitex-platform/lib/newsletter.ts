@@ -110,7 +110,7 @@ function wrapEditorialEmailHtml({
   heading: string;
   intro: string;
   cardsHtml: string;
-  unsubHref: string;
+  unsubHref: string | null;
 }): string {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -163,10 +163,14 @@ function wrapEditorialEmailHtml({
               <p style="margin: 0 0 6px 0; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.6; color: #52525B;">
                 Sent by EasiTex Sustainability Intelligence (<a href="${escapeHtml(NEWSLETTER_SITE_URL)}" style="color: #14532D; text-decoration: none;">easitex.in</a>).
               </p>
-              <p style="margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.6; color: #52525B;">
+              ${
+                unsubHref
+                  ? `<p style="margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.6; color: #52525B;">
                 Don&rsquo;t want these updates?
                 <a href="${escapeHtml(unsubHref)}" style="color: #14532D; font-weight: 600; text-decoration: underline;">Unsubscribe</a> in one click.
-              </p>
+              </p>`
+                  : ''
+              }
             </td>
           </tr>
         </table>
@@ -249,6 +253,98 @@ function buildInstantAlertEmail(
   ].join('\n');
 
   return { subject, htmlContent, textContent };
+}
+
+function buildSubscriptionConfirmationEmail({
+  unsubscribeToken,
+  isReactivation = false,
+}: {
+  unsubscribeToken?: string | null;
+  isReactivation?: boolean;
+}): { subject: string; htmlContent: string; textContent: string } {
+  const hubHref = `${NEWSLETTER_SITE_URL}/knowledge-hub`;
+  const unsubHref = unsubscribeToken ? unsubscribeUrl(unsubscribeToken) : null;
+
+  const subject = isReactivation
+    ? 'Welcome back to EasiTex EU Textile Briefings'
+    : 'You are subscribed to EasiTex EU Textile Briefings';
+
+  const heading = isReactivation
+    ? 'Welcome back to EasiTex'
+    : 'Subscription Confirmed';
+
+  const intro = isReactivation
+    ? 'Your EasiTex newsletter subscription is active again. You will receive our briefings on EU ESPR mandates, Digital Product Passports, and textile decarbonization.'
+    : 'Thank you for subscribing to EasiTex. You will receive curated briefings on EU ESPR mandates, Digital Product Passports (DPPs), certifications, and mill sustainability readiness.';
+
+  const cardsHtml = `
+    <tr>
+      <td style="padding: 20px 24px; background-color: #FFFFFF; border: 1px solid #E4E2DA; border-radius: 16px;">
+        <p style="margin: 0 0 8px 0; font-family: Arial, Helvetica, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #14532D;">
+          SUBSCRIPTION ACTIVE &nbsp;·&nbsp; NO SPAM
+        </p>
+        <h2 style="margin: 0 0 10px 0; font-family: Georgia, 'Times New Roman', serif; font-size: 22px; line-height: 1.25; font-weight: 700; color: #18181B;">
+          What to expect from EasiTex
+        </h2>
+        <p style="margin: 0 0 18px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.65; color: #27272A;">
+          Original compliance dispatches, EU buyer requirement breakdowns, and practical guidance for Indian and global textile supply chains.
+        </p>
+        <a href="${escapeHtml(hubHref)}" style="display: inline-block; padding: 11px 22px; background-color: #14532D; color: #FFFFFF; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; border-radius: 999px;">
+          Explore Knowledge Hub &rarr;
+        </a>
+      </td>
+    </tr>
+  `;
+
+  const htmlContent = wrapEditorialEmailHtml({
+    eyebrow: 'EU Textile Compliance Briefing',
+    heading,
+    intro,
+    cardsHtml,
+    unsubHref,
+  });
+
+  const textLines = [
+    `EasiTex — ${heading}`,
+    '',
+    intro,
+    '',
+    `Explore Knowledge Hub: ${hubHref}`,
+    ...(unsubHref ? ['', `Unsubscribe: ${unsubHref}`] : []),
+  ];
+
+  return { subject, htmlContent, textContent: textLines.join('\n') };
+}
+
+/**
+ * Sends an immediate confirmation email to a newly subscribed or reactivated user via Brevo.
+ * Returns false (without throwing) when Brevo credentials are missing or delivery fails.
+ */
+export async function sendSubscriptionConfirmationEmail({
+  email,
+  unsubscribeToken,
+  isReactivation = false,
+}: {
+  email: string;
+  unsubscribeToken?: string | null;
+  isReactivation?: boolean;
+}): Promise<boolean> {
+  const config = readBrevoConfig();
+  if (!config) return false;
+
+  const msg = buildSubscriptionConfirmationEmail({
+    unsubscribeToken,
+    isReactivation,
+  });
+
+  return sendViaBrevo({
+    apiKey: config.apiKey,
+    fromEmail: config.fromEmail,
+    toEmail: email,
+    subject: msg.subject,
+    htmlContent: msg.htmlContent,
+    textContent: msg.textContent,
+  });
 }
 
 function readBrevoConfig(): { apiKey: string; fromEmail: string } | null {
